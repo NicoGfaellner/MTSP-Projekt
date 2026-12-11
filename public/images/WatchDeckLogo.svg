@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 96" width="420" height="96" fill="none">
+  <defs>
+    <!-- Dunkle Glasflächen & Violett/Amethyst Farbverläufe -->
+    <linearGradient id="wing-back-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6d28d9" stop-opacity="0.48" />
+      <stop offset="50%" stop-color="#311042" stop-opacity="0.68" />
+      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0.58" />
+    </linearGradient>
+
+    <linearGradient id="wing-mid-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.58" />
+      <stop offset="50%" stop-color="#4c1d95" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#171528" stop-opacity="0.85" />
+    </linearGradient>
+
+    <linearGradient id="w-main-fill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.48" />
+      <stop offset="35%" stop-color="#6d28d9" stop-opacity="0.85" />
+      <stop offset="75%" stop-color="#2e1065" stop-opacity="0.94" />
+      <stop offset="100%" stop-color="#181526" stop-opacity="0.96" />
+    </linearGradient>
+
+    <linearGradient id="w-inner-chevron" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.88" />
+      <stop offset="45%" stop-color="#8b5cf6" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#4c1d95" stop-opacity="0.92" />
+    </linearGradient>
+
+    <linearGradient id="edge-violet-bright" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a5f3fc" stop-opacity="0.95" />
+      <stop offset="40%" stop-color="#a855f7" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#7c3aed" stop-opacity="0.70" />
+    </linearGradient>
+
+    <linearGradient id="edge-violet-soft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0.28" />
+    </linearGradient>
+
+    <linearGradient id="deck-violet-text" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8b5cf6" />
+      <stop offset="50%" stop-color="#7c3aed" />
+      <stop offset="100%" stop-color="#9333ea" />
+    </linearGradient>
+
+    <filter id="violet-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="2.6" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <g stroke="url(#edge-violet-soft)" stroke-width="1.2" stroke-linejoin="round">
+    <path d="M12 31 L27 23 L41 53 L28 65 Z" fill="url(#wing-back-grad)" />
+    <path d="M98 31 L83 23 L69 53 L82 65 Z" fill="url(#wing-back-grad)" />
+    <path d="M18 25 L34 19 L47 52 L33 69 Z" fill="url(#wing-mid-grad)" />
+    <path d="M92 25 L76 19 L63 52 L77 69 Z" fill="url(#wing-mid-grad)" />
+  </g>
+
+  <g filter="url(#violet-glow)" stroke-linejoin="round">
+    <path d="M24 20 L37 16 L47 47 L55 24 L63 47 L73 16 L86 20 L71 74 L62 74 L55 51 L48 74 L39 74 Z"
+          fill="url(#w-main-fill)"
+          stroke="url(#edge-violet-bright)"
+          stroke-width="1.6" />
+
+    <path d="M43 56 L55 32 L67 56 L62 63 L55 47 L48 63 Z"
+          fill="url(#w-inner-chevron)"
+          stroke="#c4b5fd"
+          stroke-opacity="0.75"
+          stroke-width="1.1" />
+
+    <line x1="37" y1="16.5" x2="45.5" y2="45" stroke="#e0f2fe" stroke-opacity="0.58" stroke-width="1" stroke-linecap="round" />
+    <line x1="73" y1="16.5" x2="64.5" y2="45" stroke="#e9d5ff" stroke-opacity="0.58" stroke-width="1" stroke-linecap="round" />
+  </g>
+
+  <text x="104" y="61" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="40" font-weight="800" letter-spacing="-1px">
+    <tspan fill="#FFFFFF">Watch</tspan><tspan fill="url(#deck-violet-text)">Deck</tspan>
+  </text>
+</svg>

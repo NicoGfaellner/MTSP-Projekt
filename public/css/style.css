@@ -57,16 +57,10 @@ button:focus-visible,
 .site-navbar .navbar-brand:focus{
     color: var(--link-hover);
 }
-.brand-mark{
-    display: inline-flex;
-    width: 25px;
-    height: 25px;
-    align-items: center;
-    justify-content: center;
-    color: #ffffff;
-    background-color: var(--button-bg);
-    border-radius: 2px;
-    font-size: .75rem;
+.site-logo{
+    display: block;
+    width: auto;
+    height: 42px;
 }
 .site-navbar .navbar-toggler{
     border-color: #555555;
