@@ -21,7 +21,6 @@ async function loadMovies(apiKey) {
   movieCache.expiresAt = Date.now() + cacheTimeMs;
 }
 
-// Filmübersicht
 router.get('/', async (req, res) => {
   const apiKey = process.env.TMDB_API_KEY;
   const moviesPath = req.baseUrl;
@@ -42,7 +41,6 @@ router.get('/', async (req, res) => {
   res.status(status).render('movies', { movies: movieCache.movies, moviesPath });
 });
 
-// Detailseite für einen Film
 router.get('/:id', async (req, res) => {
   const moviesPath = req.baseUrl;
   const movieId = Number(req.params.id);
