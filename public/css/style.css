@@ -274,6 +274,24 @@ main{
 .apple-logo{
     width: 25px;
 }
+.sky-logo{
+    width: 34px;
+}
+.hbo-logo{
+    width: 36px;
+}
+.hulu-logo{
+    width: 38px;
+}
+.paramount-logo{
+    width: 58px;
+}
+.peacock-logo{
+    width: 48px;
+}
+.hallmark-logo{
+    width: 54px;
+}
 .provider-dot{
     display: inline-flex;
     width: 22px;
