@@ -5,15 +5,15 @@ const requestLogger = require('./src/middleware/request-logger');
 const createCatalogRouter = require('./src/routes/catalog');
 const movieIds = require('./src/data/movies');
 const tvShowIds = require('./src/data/tvshows');
-const budSpencerIds = require('./src/data/bud-spencer');
-const bullyHerbigIds = require('./src/data/bully-herbig');
-const asterixIds = require('./src/data/asterix');
-const { fetchTitleWithProviders, createCachedLoader } = require('./src/services/tmdb');
+const { fetchTitleBatch, searchTitles, createCachedLoader } = require('./src/services/tmdb');
 require('dotenv').config({ path: path.join(__dirname, 'api.env') });
 
 const server = express();
+server.disable('x-powered-by');
 
-server.use(express.static(path.join(__dirname, 'public')));
+server.use(express.static(path.join(__dirname, 'public'), {
+  maxAge: process.env.NODE_ENV === 'production' ? '1d' : 0
+}));
 server.use(express.urlencoded({ extended: true }));
 server.use(requestLogger);
 
@@ -27,33 +27,24 @@ const homeLoader = createCachedLoader(async apiKey => {
     ...movieIds.slice(0, 3).map(id => ({ type: 'movie', id })),
     ...tvShowIds.slice(0, 2).map(id => ({ type: 'tv', id }))
   ];
-  const results = await Promise.allSettled(
-    requests.map(async ({ type, id }) => ({
-      type,
-      data: await fetchTitleWithProviders(type, id, apiKey)
-    }))
-  );
-  const fulfilled = results.filter(r => r.status === 'fulfilled').map(r => r.value);
-  const movies = fulfilled.filter(r => r.type === 'movie').map(r => r.data);
-  const tvShows = fulfilled.filter(r => r.type === 'tv').map(r => r.data);
+  const { items, complete } = await fetchTitleBatch(requests, apiKey);
   return {
-    data: { movies, tvShows },
-    complete: movies.length + tvShows.length === requests.length
+    data: {
+      movies: items.filter(item => typeof item.title === 'string'),
+      tvShows: items.filter(item => typeof item.title !== 'string')
+    },
+    complete
   };
 }, { retryMs: 60_000 });
 
 async function renderHome(req, res) {
   const apiKey = process.env.TMDB_API_KEY;
-  const { movies, tvShows } = apiKey
-    ? await homeLoader.get(apiKey)
-    : { movies: [], tvShows: [] };
-  res.render('pages/index', { movies, tvShows });
+  const data = apiKey ? await homeLoader.get(apiKey) : { movies: [], tvShows: [] };
+  res.render('pages/index', data);
 }
 
 server.get('/test-api', (req, res) => {
-  if (!process.env.TMDB_API_KEY) {
-    return res.status(500).send('TMDB_API_KEY fehlt.');
-  }
+  if (!process.env.TMDB_API_KEY) return res.status(500).send('TMDB_API_KEY fehlt.');
   res.send('API-Key geladen');
 });
 
@@ -71,32 +62,8 @@ server.get('/search', async (req, res) => {
   if (!apiKey) return res.status(500).send('TMDB_API_KEY fehlt.');
 
   try {
-    const url = new URL('https://api.themoviedb.org/3/search/multi');
-    url.searchParams.set('api_key', apiKey);
-    url.searchParams.set('query', query);
-    url.searchParams.set('language', 'de-DE');
-
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('TMDB-Suche fehlgeschlagen');
-
-    const { results = [] } = await response.json();
-    const matches = results
-      .filter(item => ['movie', 'tv'].includes(item.media_type))
-      .slice(0, 10);
-
-    const titles = await Promise.all(
-      matches.map(async item => {
-        try {
-          const details = await fetchTitleWithProviders(item.media_type, item.id, apiKey);
-          return { ...details, mediaType: item.media_type };
-        } catch {
-          // Keep the search result visible if provider details cannot be loaded.
-          return { ...item, mediaType: item.media_type, streamingProviders: [] };
-        }
-      })
-    );
-
-    res.render('pages/search', { query, results: titles });
+    const results = await searchTitles(query, apiKey);
+    res.render('pages/search', { query, results });
   } catch (error) {
     console.error('TMDB-Suche fehlgeschlagen:', error);
     res.status(502).send('Die Suche ist gerade nicht verfügbar.');
@@ -129,41 +96,25 @@ server.use('/tvshows', createCatalogRouter({
   }
 }));
 
-const easterEggGrid = 'row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3 g-md-4';
-
 // Absichtlich nicht in der Navigation verlinkt: versteckte Easter Eggs.
-server.use('/budspencer', createCatalogRouter({
-  type: 'movie',
-  ids: budSpencerIds,
-  heading: 'Bud Spencer – Das Easter Egg',
-  subtitle: 'Eine kleine Sammlung seiner Filme.',
-  errorMessage: 'Die Bud-Spencer-Filme konnten gerade nicht geladen werden.',
-  emptyDataFile: 'src/data/bud-spencer.js',
-  gridClass: easterEggGrid,
-  retryMs: 60_000
-}));
+const easterEggs = [
+  { path: '/budspencer', dataFile: 'src/data/bud-spencer.js', heading: 'Bud Spencer – Das Easter Egg', subtitle: 'Eine kleine Sammlung seiner Filme.', errorMessage: 'Die Bud-Spencer-Filme konnten gerade nicht geladen werden.' },
+  { path: '/bullyherbig', dataFile: 'src/data/bully-herbig.js', heading: 'Bully Herbig – Das Easter Egg', subtitle: 'Eine kleine Sammlung seiner Filme.', errorMessage: 'Die Bully-Herbig-Filme konnten gerade nicht geladen werden.' },
+  { path: '/asterix', dataFile: 'src/data/asterix.js', heading: 'Asterix – Das Easter Egg', subtitle: 'Eine kleine Sammlung der Asterix-Filme.', errorMessage: 'Die Asterix-Filme konnten gerade nicht geladen werden.' }
+];
 
-server.use('/bullyherbig', createCatalogRouter({
-  type: 'movie',
-  ids: bullyHerbigIds,
-  heading: 'Bully Herbig – Das Easter Egg',
-  subtitle: 'Eine kleine Sammlung seiner Filme.',
-  errorMessage: 'Die Bully-Herbig-Filme konnten gerade nicht geladen werden.',
-  emptyDataFile: 'src/data/bully-herbig.js',
-  gridClass: easterEggGrid,
-  retryMs: 60_000
-}));
-
-server.use('/asterix', createCatalogRouter({
-  type: 'movie',
-  ids: asterixIds,
-  heading: 'Asterix – Das Easter Egg',
-  subtitle: 'Eine kleine Sammlung der Asterix-Filme.',
-  errorMessage: 'Die Asterix-Filme konnten gerade nicht geladen werden.',
-  emptyDataFile: 'src/data/asterix.js',
-  gridClass: easterEggGrid,
-  retryMs: 60_000
-}));
+for (const egg of easterEggs) {
+  server.use(egg.path, createCatalogRouter({
+    type: 'movie',
+    ids: require(`./${egg.dataFile}`),
+    heading: egg.heading,
+    subtitle: egg.subtitle,
+    errorMessage: egg.errorMessage,
+    emptyDataFile: egg.dataFile,
+    gridClass: 'row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3 g-md-4',
+    retryMs: 60_000
+  }));
+}
 
 server.get('/help', (req, res) => res.render('pages/help', { submitted: false }));
 server.post('/help', (req, res) => res.render('pages/help', { submitted: true }));

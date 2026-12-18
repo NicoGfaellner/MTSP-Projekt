@@ -23,6 +23,30 @@ const providerSearchUrls = new Map(
   providerUrlGroups.flatMap(([ids, builder]) => ids.map(id => [id, builder]))
 );
 
+function createTtlMap(ttlMs, maxEntries) {
+  const store = new Map();
+  return {
+    get(key) {
+      const entry = store.get(key);
+      if (!entry) return undefined;
+      if (Date.now() >= entry.expiresAt) {
+        store.delete(key);
+        return undefined;
+      }
+      return entry.data;
+    },
+    set(key, data) {
+      if (store.has(key)) store.delete(key);
+      else if (store.size >= maxEntries) store.delete(store.keys().next().value);
+      store.set(key, { data, expiresAt: Date.now() + ttlMs });
+    }
+  };
+}
+
+const titleCache = createTtlMap(10 * 60_000, 500);
+const searchCache = createTtlMap(5 * 60_000, 100);
+const inFlightTitles = new Map();
+
 function getProviderUrl(providerId, title, providerName) {
   const buildUrl = providerSearchUrls.get(providerId);
   if (buildUrl && title) return buildUrl(title);
@@ -36,53 +60,115 @@ function getProviderUrl(providerId, title, providerName) {
   return `https://www.google.com/search?q=${encodeURIComponent(`${providerName || ''} ${title || ''}`.trim())}`;
 }
 
-async function fetchTitleWithProviders(type, id, apiKey) {
-  const detailsUrl = new URL(`https://api.themoviedb.org/3/${type}/${id}`);
-  const providersUrl = new URL(`https://api.themoviedb.org/3/${type}/${id}/watch/providers`);
-
-  detailsUrl.searchParams.set('api_key', apiKey);
-  detailsUrl.searchParams.set('language', 'de-DE');
-  providersUrl.searchParams.set('api_key', apiKey);
-
-  const [detailsResponse, providersResponse] = await Promise.all([
-    fetch(detailsUrl, { signal: AbortSignal.timeout(5000) }),
-    fetch(providersUrl, { signal: AbortSignal.timeout(5000) })
-  ]);
-
-  if (!detailsResponse.ok || !providersResponse.ok) {
-    const error = new Error(`TMDB-Daten konnten für ${type} ${id} nicht geladen werden`);
-    error.status = !detailsResponse.ok ? detailsResponse.status : providersResponse.status;
-    throw error;
-  }
-
-  const [details, providers] = await Promise.all([
-    detailsResponse.json(),
-    providersResponse.json()
-  ]);
-
-  const regionProviders = providers.results?.AT || {};
-  const uniqueProviders = new Map();
-
+function extractProviders(regionProviders, title) {
+  const unique = new Map();
   for (const category of providerCategories) {
     for (const provider of regionProviders[category] || []) {
-      if (!provider.logo_path || uniqueProviders.has(provider.provider_id)) continue;
-      uniqueProviders.set(provider.provider_id, {
+      if (!provider.logo_path || unique.has(provider.provider_id)) continue;
+      unique.set(provider.provider_id, {
         id: provider.provider_id,
         name: provider.provider_name,
-        url: getProviderUrl(
-          provider.provider_id,
-          details.title || details.name,
-          provider.provider_name
-        ),
+        url: getProviderUrl(provider.provider_id, title, provider.provider_name),
         logoUrl: `https://image.tmdb.org/t/p/w92${provider.logo_path}`
       });
     }
   }
+  return [...unique.values()];
+}
 
-  return {
-    ...details,
-    streamingProviders: [...uniqueProviders.values()]
-  };
+async function fetchTitleWithProviders(type, id, apiKey) {
+  const cacheKey = `${type}:${id}`;
+  const cached = titleCache.get(cacheKey);
+  if (cached) return cached;
+
+  let pending = inFlightTitles.get(cacheKey);
+  if (!pending) {
+    pending = (async () => {
+      const url = new URL(`https://api.themoviedb.org/3/${type}/${id}`);
+      url.searchParams.set('api_key', apiKey);
+      url.searchParams.set('language', 'de-DE');
+      url.searchParams.set('append_to_response', 'watch/providers');
+
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) {
+        const error = new Error(`TMDB-Daten konnten für ${type} ${id} nicht geladen werden`);
+        error.status = response.status;
+        throw error;
+      }
+
+      const { ['watch/providers']: watchProviders, ...details } = await response.json();
+      const result = {
+        ...details,
+        streamingProviders: extractProviders(
+          watchProviders?.results?.AT || {},
+          details.title || details.name
+        )
+      };
+      titleCache.set(cacheKey, result);
+      return result;
+    })().finally(() => {
+      inFlightTitles.delete(cacheKey);
+    });
+    inFlightTitles.set(cacheKey, pending);
+  }
+
+  return pending;
+}
+
+async function fetchTitleBatch(requests, apiKey, concurrency = 8) {
+  const results = new Array(requests.length);
+  let nextIndex = 0;
+
+  async function worker() {
+    while (nextIndex < requests.length) {
+      const index = nextIndex++;
+      const { type, id } = requests[index];
+      try {
+        results[index] = await fetchTitleWithProviders(type, id, apiKey);
+      } catch {
+        // Ignore individual failures so remaining catalog items still render.
+      }
+    }
+  }
+
+  const workerCount = Math.min(concurrency, requests.length);
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  const items = results.filter(Boolean);
+  return { items, complete: items.length === requests.length };
+}
+
+async function searchTitles(query, apiKey) {
+  const cacheKey = query.toLocaleLowerCase();
+  const cached = searchCache.get(cacheKey);
+  if (cached) return cached;
+
+  const url = new URL('https://api.themoviedb.org/3/search/multi');
+  url.searchParams.set('api_key', apiKey);
+  url.searchParams.set('query', query);
+  url.searchParams.set('language', 'de-DE');
+
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error('TMDB-Suche fehlgeschlagen');
+
+  const { results = [] } = await response.json();
+  const matches = results
+    .filter(item => ['movie', 'tv'].includes(item.media_type))
+    .slice(0, 10);
+
+  const titles = await Promise.all(
+    matches.map(async item => {
+      try {
+        const details = await fetchTitleWithProviders(item.media_type, item.id, apiKey);
+        return { ...details, mediaType: item.media_type };
+      } catch {
+        // Keep the search result visible if provider details cannot be loaded.
+        return { ...item, mediaType: item.media_type, streamingProviders: [] };
+      }
+    })
+  );
+
+  searchCache.set(cacheKey, titles);
+  return titles;
 }
 
 function createCachedLoader(loadFn, { ttlMs = 10 * 60_000, retryMs = 30_000 } = {}) {
@@ -102,11 +188,14 @@ function createCachedLoader(loadFn, { ttlMs = 10 * 60_000, retryMs = 30_000 } = 
           inFlight = null;
         });
       return inFlight;
-    },
-    getCached() {
-      return Date.now() < cache.expiresAt ? cache.data : null;
     }
   };
 }
 
-module.exports = { fetchTitleWithProviders, getProviderUrl, createCachedLoader };
+module.exports = {
+  fetchTitleWithProviders,
+  fetchTitleBatch,
+  searchTitles,
+  getProviderUrl,
+  createCachedLoader
+};
