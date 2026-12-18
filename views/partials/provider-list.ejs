@@ -1,0 +1,9 @@
+<div class="service-tag<%= locals.extraClass ? ' ' + locals.extraClass : '' %>"<% if (locals.ariaLabel) { %> aria-label="<%= locals.ariaLabel %>"<% } %>>
+  <% for (const provider of providers) { %>
+    <span class="provider-service">
+      <a href="<%= provider.url %>" target="_blank" rel="noopener noreferrer">
+        <img class="provider-logo" src="<%= provider.logoUrl %>" alt="<%= provider.name %>" title="<%= provider.name %>">
+      </a>
+    </span>
+  <% } %>
+</div>

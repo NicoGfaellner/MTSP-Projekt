@@ -1,0 +1,22 @@
+<section class="content-page container">
+  <div class="page-heading">
+    <h1><%= heading %></h1>
+    <p><%= subtitle %></p>
+  </div>
+
+  <% if (items.length > 0) { %>
+    <div class="<%= gridClass %>">
+      <% for (const item of items) { %>
+        <%- include('../partials/media-card', {
+          item,
+          type,
+          detailHref: linkToDetails ? `${basePath}/${item.id}` : null
+        }) %>
+      <% } %>
+    </div>
+  <% } else if (loadError || !emptyDataFile) { %>
+    <p class="content-panel"><%= errorMessage %></p>
+  <% } else { %>
+    <p class="content-panel">Das Easter Egg ist bereit. Trage die TMDB-IDs in <code><%= emptyDataFile %></code> ein.</p>
+  <% } %>
+</section>

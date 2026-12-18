@@ -1,0 +1,57 @@
+<%
+  const showcaseProviders = [
+    { name: 'Netflix', href: 'https://www.netflix.com/at/', logo: 'netflix.svg', cls: 'netflix-logo' },
+    { name: 'Disney+', href: 'https://www.disneyplus.com/de-at', logo: 'disney-plus.svg', cls: 'disney-logo' },
+    { name: 'Prime Video', href: 'https://www.primevideo.com/', logo: 'prime-video.svg', cls: 'prime-logo' },
+    { name: 'Apple TV+', href: 'https://tv.apple.com/at', logo: 'apple-tv.svg', cls: 'apple-logo' },
+    { name: 'Sky', href: 'https://www.sky.at/', logo: 'sky.svg', cls: 'sky-logo' },
+    { name: 'HBO', href: 'https://www.hbo.com/', logo: 'hbo.svg', cls: 'hbo-logo' },
+    { name: 'Hulu', href: 'https://www.hulu.com/', logo: 'hulu.svg', cls: 'hulu-logo' },
+    { name: 'Paramount+', href: 'https://www.paramountplus.com/', logo: 'paramount-plus.svg', cls: 'paramount-logo' },
+    { name: 'Peacock', href: 'https://www.peacocktv.com/', logo: 'peacock.svg', cls: 'peacock-logo' },
+    { name: 'Hallmark Channel', href: 'https://www.hallmarkchannel.com/', logo: 'hallmark.svg', cls: 'hallmark-logo' }
+  ];
+%>
+<div class="watchdeck-home container">
+  <section class="home-intro">
+    <h1>Filme und Serien finden</h1>
+    <p class="home-lead mt-3">Mit WatchDeck wollen wir Filme und Serien sammeln und zeigen, bei welchen Streaming-Anbietern sie laufen.</p>
+    <form class="home-search mt-4" action="/search" method="get" role="search">
+      <label class="visually-hidden" for="homeSearch">Filme oder Serien suchen</label>
+      <input id="homeSearch" class="form-control" type="search" name="q" placeholder="Film oder Serie suchen..." required>
+      <button class="btn home-search-button" type="submit">Suchen</button>
+    </form>
+
+    <ul class="d-flex flex-wrap gap-3 list-unstyled mt-3 mb-0" aria-label="Beispiele für Streaming-Anbieter">
+      <% for (const p of showcaseProviders) { %>
+        <li class="provider-label">
+          <a href="<%= p.href %>" target="_blank" rel="noopener noreferrer">
+            <img class="provider-logo <%= p.cls %>" src="/images/providers/<%= p.logo %>" alt="<%= p.name %>" title="<%= p.name %>">
+          </a>
+        </li>
+      <% } %>
+    </ul>
+  </section>
+
+  <section class="examples-section mt-5" aria-labelledby="examplesHeading">
+    <h2 class="section-title mb-3" id="examplesHeading">Ein paar Beispiele</h2>
+
+    <% if (movies.length > 0 || tvShows.length > 0) { %>
+      <div class="row row-cols-2 row-cols-md-3 row-cols-lg-5 g-2 g-md-4">
+        <% for (const movie of movies) { %>
+          <%- include('../partials/media-card', { item: movie, type: 'movie', headingTag: 'h3' }) %>
+        <% } %>
+        <% for (const tvShow of tvShows) { %>
+          <%- include('../partials/media-card', { item: tvShow, type: 'tv', headingTag: 'h3' }) %>
+        <% } %>
+      </div>
+    <% } else { %>
+      <p class="content-panel">Beim Laden der Film- und Seriendaten ist ein Fehler aufgetreten.</p>
+    <% } %>
+  </section>
+
+  <nav class="home-links mt-4 pt-4" aria-label="Film- und Serienübersicht">
+    <a class="btn feature-button me-2" href="/movies">Zu den Filmen</a>
+    <a class="btn discover-button-outline" href="/tvshows">Zu den Serien</a>
+  </nav>
+</div>

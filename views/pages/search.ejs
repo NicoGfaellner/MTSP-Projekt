@@ -1,0 +1,16 @@
+<section class="content-page container">
+  <div class="page-heading">
+    <h1>Suchergebnisse</h1>
+    <p>Ergebnisse für „<%= query %>“</p>
+  </div>
+
+  <% if (results.length > 0) { %>
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-5 g-2 g-md-4">
+      <% for (const item of results) { %>
+        <%- include('../partials/media-card', { item, type: item.mediaType, showType: true }) %>
+      <% } %>
+    </div>
+  <% } else { %>
+    <p class="content-panel">Zu deiner Suche wurden keine Filme oder Serien gefunden.</p>
+  <% } %>
+</section>

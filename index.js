@@ -1,159 +1,70 @@
-//imports
+const path = require('path');
 const express = require('express');
 const expressLayouts = require('express-ejs-layouts');
-const requestLogger = require('./middlewares/requestLogger');
-const moviesRouter = require('./routes/movies');
-const tvShowsRouter = require('./routes/tvshows');
-const budSpencerRouter = require('./routes/budspencer');
-const bullyHerbigRouter = require('./routes/bullyherbig');
-const asterixRouter = require('./routes/asterix');
-const movieIds = require('./data/movieIDs');
-const tvShowIds = require('./data/tvshowIDs');
-const { getProviderUrl, fetchTitleWithProviders } = require('./tmdbProviders');
-require('dotenv').config({ path: './api.env' });
+const requestLogger = require('./src/middleware/request-logger');
+const createCatalogRouter = require('./src/routes/catalog');
+const movieIds = require('./src/data/movies');
+const tvShowIds = require('./src/data/tvshows');
+const budSpencerIds = require('./src/data/bud-spencer');
+const bullyHerbigIds = require('./src/data/bully-herbig');
+const asterixIds = require('./src/data/asterix');
+const { fetchTitleWithProviders, createCachedLoader } = require('./src/services/tmdb');
+require('dotenv').config({ path: path.join(__dirname, 'api.env') });
 
-//neue Instanz von express erstellen
 const server = express();
 
-//statische Dateien
-server.use(express.static('./public'));
-
-//Middlewares
+server.use(express.static(path.join(__dirname, 'public')));
 server.use(express.urlencoded({ extended: true }));
 server.use(requestLogger);
 
-//Template Engine EJS
 server.use(expressLayouts);
-server.set('layout', './layouts/main');
+server.set('views', path.join(__dirname, 'views'));
+server.set('layout', 'layouts/main');
 server.set('view engine', 'ejs');
 
-const homeCache = { movies: [], tvShows: [], expiresAt: 0 };
-let loadingHomeContent = null;
-
-async function loadHomeContent(apiKey) {
+const homeLoader = createCachedLoader(async apiKey => {
   const requests = [
     ...movieIds.slice(0, 3).map(id => ({ type: 'movie', id })),
     ...tvShowIds.slice(0, 2).map(id => ({ type: 'tv', id }))
   ];
-
   const results = await Promise.allSettled(
-    requests.map(async ({ type, id }) => {
-      const detailsUrl = new URL(
-        `https://api.themoviedb.org/3/${type}/${id}`
-      );
-
-      const providersUrl = new URL(
-        `https://api.themoviedb.org/3/${type}/${id}/watch/providers`
-      );
-
-      detailsUrl.searchParams.set('api_key', apiKey);
-      detailsUrl.searchParams.set('language', 'de-DE');
-
-      providersUrl.searchParams.set('api_key', apiKey);
-
-      const [detailsResponse, providersResponse] = await Promise.all([
-        fetch(detailsUrl),
-        fetch(providersUrl)
-      ]);
-
-      if (!detailsResponse.ok || !providersResponse.ok) {
-        throw new Error(`TMDB-Daten für ${type} ${id} konnten nicht geladen werden`);
-      }
-
-      const details = await detailsResponse.json();
-      const providers = await providersResponse.json();
-
-      return {
-        type,
-        data: {
-          ...details,
-
-          // AT = Österreich
-          // Für Deutschland stattdessen DE verwenden
-          streamingProviders: ['flatrate', 'free', 'ads', 'rent', 'buy']
-            .flatMap(category => providers.results?.AT?.[category] || [])
-            .filter((provider, index, allProviders) =>
-              allProviders.findIndex(item => item.provider_id === provider.provider_id) === index
-            )
-            .filter(provider => provider.logo_path)
-            .map(provider => ({
-              id: provider.provider_id,
-              name: provider.provider_name,
-              url: getProviderUrl(
-                provider.provider_id,
-                details.title || details.name,
-                provider.provider_name
-              ),
-              logoUrl: `https://image.tmdb.org/t/p/w92${provider.logo_path}`
-            }))
-        }
-      };
-    })
+    requests.map(async ({ type, id }) => ({
+      type,
+      data: await fetchTitleWithProviders(type, id, apiKey)
+    }))
   );
-
-  homeCache.movies = results
-    .filter(result =>
-      result.status === 'fulfilled' &&
-      result.value.type === 'movie'
-    )
-    .map(result => result.value.data);
-
-  homeCache.tvShows = results
-    .filter(result =>
-      result.status === 'fulfilled' &&
-      result.value.type === 'tv'
-    )
-    .map(result => result.value.data);
-
-  homeCache.expiresAt =
-    Date.now() +
-    (
-      homeCache.movies.length + homeCache.tvShows.length === requests.length
-        ? 10
-        : 1
-    ) * 60_000;
-}
+  const fulfilled = results.filter(r => r.status === 'fulfilled').map(r => r.value);
+  const movies = fulfilled.filter(r => r.type === 'movie').map(r => r.data);
+  const tvShows = fulfilled.filter(r => r.type === 'tv').map(r => r.data);
+  return {
+    data: { movies, tvShows },
+    complete: movies.length + tvShows.length === requests.length
+  };
+}, { retryMs: 60_000 });
 
 async function renderHome(req, res) {
   const apiKey = process.env.TMDB_API_KEY;
-
-  if (apiKey && Date.now() >= homeCache.expiresAt) {
-    loadingHomeContent ??= loadHomeContent(apiKey).finally(() => {
-      loadingHomeContent = null;
-    });
-    await loadingHomeContent;
-  }
-
-  res.render('index', {
-    layout: './layouts/main',
-    movies: homeCache.movies,
-    tvShows: homeCache.tvShows
-  });
+  const { movies, tvShows } = apiKey
+    ? await homeLoader.get(apiKey)
+    : { movies: [], tvShows: [] };
+  res.render('pages/index', { movies, tvShows });
 }
 
 server.get('/test-api', (req, res) => {
   if (!process.env.TMDB_API_KEY) {
     return res.status(500).send('TMDB_API_KEY fehlt.');
   }
-
   res.send('API-Key geladen');
 });
 
-server.get('/', renderHome);
+server.get(['/', '/index'], renderHome);
 
-server.get('/index', renderHome);
-
-server.get('/watchlist', (req, res) => {
-  res.render('watchlist', { layout: './layouts/main' });
-});
-
-server.get('/verzeichnis', (req, res) => {
-  res.render('verzeichnis', { layout: './layouts/main' });
-});
+for (const page of ['watchlist', 'verzeichnis', 'about', 'contact', 'privacy_policy', 'impressum']) {
+  server.get(`/${page}`, (req, res) => res.render(`pages/${page}`));
+}
 
 server.get('/search', async (req, res) => {
   const query = String(req.query.q ?? '').trim();
-
   if (!query) return res.redirect('/');
 
   const apiKey = process.env.TMDB_API_KEY;
@@ -176,70 +87,88 @@ server.get('/search', async (req, res) => {
     const titles = await Promise.all(
       matches.map(async item => {
         try {
-          const details = await fetchTitleWithProviders(
-            item.media_type,
-            item.id,
-            apiKey
-          );
+          const details = await fetchTitleWithProviders(item.media_type, item.id, apiKey);
           return { ...details, mediaType: item.media_type };
-        } catch (error) {
+        } catch {
           // Keep the search result visible if provider details cannot be loaded.
           return { ...item, mediaType: item.media_type, streamingProviders: [] };
         }
       })
     );
 
-    res.render('search', {
-      layout: './layouts/main',
-      query,
-      results: titles
-    });
+    res.render('pages/search', { query, results: titles });
   } catch (error) {
     console.error('TMDB-Suche fehlgeschlagen:', error);
     res.status(502).send('Die Suche ist gerade nicht verfügbar.');
   }
 });
 
+server.use(['/movies', '/filme'], createCatalogRouter({
+  type: 'movie',
+  ids: movieIds,
+  heading: 'Filme',
+  subtitle: 'Unsere Übersicht über Filme und ihre Streaming-Anbieter.',
+  errorMessage: 'Beim Laden der Filmdaten ist ein Fehler aufgetreten.',
+  details: {
+    backLabel: 'Zur Filmübersicht',
+    notFoundMessage: 'Film nicht gefunden.',
+    loadErrorMessage: 'Der Film konnte gerade nicht geladen werden.'
+  }
+}));
 
-server.get('/about', (req, res) => {
-  res.render("about", {layout: "./layouts/main"});
-});
+server.use('/tvshows', createCatalogRouter({
+  type: 'tv',
+  ids: tvShowIds,
+  heading: 'Serien',
+  subtitle: 'Unsere Übersicht über Serien und ihre Streaming-Anbieter.',
+  errorMessage: 'Beim Laden der Seriendaten ist ein Fehler aufgetreten.',
+  details: {
+    backLabel: 'Zur Serienübersicht',
+    notFoundMessage: 'Serie nicht gefunden.',
+    loadErrorMessage: 'Die Serie konnte gerade nicht geladen werden.'
+  }
+}));
 
-server.get('/contact', (req, res) => {
-  res.render("contact", {layout: "./layouts/main"});
-});
+const easterEggGrid = 'row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3 g-md-4';
 
-server.get('/privacy_policy', (req, res) => {
-  res.render("privacy_policy", {layout: "./layouts/main"});
-});
+// Absichtlich nicht in der Navigation verlinkt: versteckte Easter Eggs.
+server.use('/budspencer', createCatalogRouter({
+  type: 'movie',
+  ids: budSpencerIds,
+  heading: 'Bud Spencer – Das Easter Egg',
+  subtitle: 'Eine kleine Sammlung seiner Filme.',
+  errorMessage: 'Die Bud-Spencer-Filme konnten gerade nicht geladen werden.',
+  emptyDataFile: 'src/data/bud-spencer.js',
+  gridClass: easterEggGrid,
+  retryMs: 60_000
+}));
 
-server.get('/impressum', (req, res) => {
-  res.render("impressum", {layout: "./layouts/main"});
-});
+server.use('/bullyherbig', createCatalogRouter({
+  type: 'movie',
+  ids: bullyHerbigIds,
+  heading: 'Bully Herbig – Das Easter Egg',
+  subtitle: 'Eine kleine Sammlung seiner Filme.',
+  errorMessage: 'Die Bully-Herbig-Filme konnten gerade nicht geladen werden.',
+  emptyDataFile: 'src/data/bully-herbig.js',
+  gridClass: easterEggGrid,
+  retryMs: 60_000
+}));
 
-server.use(['/movies', '/filme'], moviesRouter);
+server.use('/asterix', createCatalogRouter({
+  type: 'movie',
+  ids: asterixIds,
+  heading: 'Asterix – Das Easter Egg',
+  subtitle: 'Eine kleine Sammlung der Asterix-Filme.',
+  errorMessage: 'Die Asterix-Filme konnten gerade nicht geladen werden.',
+  emptyDataFile: 'src/data/asterix.js',
+  gridClass: easterEggGrid,
+  retryMs: 60_000
+}));
 
-server.use('/tvshows', tvShowsRouter);
-
-// Absichtlich nicht in der Navigation verlinkt: verstecktes Easter Egg.
-server.use('/budspencer', budSpencerRouter);
-
-// Zweites, absichtlich nicht verlinktes Easter Egg.
-server.use('/bullyherbig', bullyHerbigRouter);
-
-// Weiteres, absichtlich nicht verlinktes Easter Egg.
-server.use('/asterix', asterixRouter);
-
-server.get('/help', (req, res) => {
-  res.render('help', { layout: './layouts/main', submitted: false });
-});
-
-server.post('/help', (req, res) => {
-  res.render('help', { layout: './layouts/main', submitted: true });
-});
+server.get('/help', (req, res) => res.render('pages/help', { submitted: false }));
+server.post('/help', (req, res) => res.render('pages/help', { submitted: true }));
 
 const port = process.env.PORT || 3000;
-
 server.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });

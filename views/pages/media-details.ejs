@@ -1,0 +1,57 @@
+<section class="content-page container">
+  <p class="mb-3"><a href="<%= backHref %>">← <%= backLabel %></a></p>
+
+  <% if (item) {
+    const title = item.title || item.name;
+    const rawYear = (type === 'tv' ? item.first_air_date : item.release_date)?.slice(0, 4) || '';
+    const runtime = type === 'tv' ? item.episode_run_time?.[0] : item.runtime;
+  %>
+    <div class="page-heading">
+      <h1><%= title %></h1>
+    </div>
+
+    <div class="content-panel">
+      <div class="row g-4">
+        <% if (item.poster_path) { %>
+          <div class="col-7 col-sm-4 col-md-3">
+            <img class="img-fluid w-100 rounded"
+                 src="https://image.tmdb.org/t/p/w500<%= item.poster_path %>"
+                 alt="Poster zu <%= title %>">
+          </div>
+        <% } %>
+
+        <div class="col-12 col-sm">
+          <p class="mb-2">
+            <%= rawYear || 'Jahr offen' %>
+            <% if (runtime) { %> · <%= runtime %> <%= type === 'tv' ? 'Min. pro Folge' : 'Min.' %><% } %>
+            <% if (type === 'tv' && item.number_of_seasons > 0) { %>
+              · <%= item.number_of_seasons %> <%= item.number_of_seasons === 1 ? 'Staffel' : 'Staffeln' %>
+            <% } %>
+          </p>
+
+          <% if (item.genres?.length) { %>
+            <p class="mb-2"><%= item.genres.map(genre => genre.name).join(', ') %></p>
+          <% } %>
+
+          <% if (item.vote_count > 0 && Number.isFinite(item.vote_average)) { %>
+            <p class="mb-2">TMDB-Bewertung <%= item.vote_average.toFixed(1).replace('.', ',') %> / 10</p>
+          <% } %>
+
+          <h2 class="h5 mt-4">Handlung</h2>
+          <p><%= item.overview || 'Keine Inhaltsangabe verfügbar.' %></p>
+
+          <%- include('../partials/watchlist-button', { item, type, title, year: rawYear }) %>
+
+          <% if (item.streamingProviders?.length) { %>
+            <h2 class="h5 mt-4">Anbieter in Österreich</h2>
+            <%- include('../partials/provider-list', { providers: item.streamingProviders, extraClass: 'ms-0' }) %>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  <% } else { %>
+    <div class="page-heading">
+      <h1><%= message %></h1>
+    </div>
+  <% } %>
+</section>

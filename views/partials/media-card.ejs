@@ -1,0 +1,48 @@
+<%
+  const title = item.title || item.name || 'Ohne Titel';
+  const rawYear = (type === 'tv' ? item.first_air_date : item.release_date)?.slice(0, 4) || '';
+  const year = rawYear || 'Jahr offen';
+  const runtime = type === 'tv' ? item.episode_run_time?.[0] : item.runtime;
+  const runtimeText = runtime ? (type === 'tv' && !locals.showType ? `${runtime} Min. pro Folge` : `${runtime} Min.`) : '';
+  const zClass = locals.detailHref ? 'position-relative z-2' : '';
+  const headingTag = locals.headingTag || 'h2';
+%>
+<div class="col">
+  <article class="movie-card<%= locals.detailHref ? ' position-relative' : '' %>">
+    <% if (item.poster_path) { %>
+      <img class="d-block w-100 rounded movie-card-poster"
+           src="https://image.tmdb.org/t/p/w500<%= item.poster_path %>"
+           alt="Poster zu <%= title %>"
+           loading="lazy">
+    <% } %>
+
+    <div class="movie-info text-break">
+      <<%= headingTag %> class="h6 mb-1">
+        <% if (locals.detailHref) { %>
+          <a class="stretched-link" href="<%= locals.detailHref %>"><%= title %></a>
+        <% } else { %>
+          <%= title %>
+        <% } %>
+      </<%= headingTag %>>
+
+      <span><%= year %><% if (locals.showType) { %> · <%= type === 'tv' ? 'Serie' : 'Film' %><% } %><% if (runtimeText) { %> · <%= runtimeText %><% } %></span>
+
+      <% if (item.streamingProviders?.length) { %>
+        <%- include('provider-list', { providers: item.streamingProviders, extraClass: zClass, ariaLabel: 'Verfügbar bei' }) %>
+      <% } %>
+
+      <% if (item.genres?.length) { %>
+        <p class="small mt-1 mb-1"><%= item.genres.map(genre => genre.name).join(', ') %></p>
+      <% } %>
+
+      <% if (item.overview) { %>
+        <details class="small mt-1<%= zClass ? ' ' + zClass : '' %>">
+          <summary>Inhalt</summary>
+          <p class="mt-1 mb-0"><%= item.overview %></p>
+        </details>
+      <% } %>
+
+      <%- include('watchlist-button', { item, type, title, year: rawYear }) %>
+    </div>
+  </article>
+</div>

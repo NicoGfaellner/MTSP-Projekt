@@ -1,0 +1,25 @@
+<%
+  const contacts = [
+    { name: 'Aichberger Mattias', tel: '+43 670 123456', email: 'mattias.aichberger@tfs-haslach.at' },
+    { name: 'Gfällner Nico', tel: '+43 670 654321', email: 'nico.gfaellner@tfs-haslach.at' },
+    { name: 'Schaubmair Kilian', tel: '+43 660 98098', email: 'kilian.schaubmair@tfs-haslach.at' }
+  ];
+%>
+<section class="content-page container">
+  <div class="page-heading">
+    <span class="page-eyebrow">WIR SIND FÜR DICH DA</span>
+    <h1>Kontakt</h1>
+    <p>Hier findest du die Ansprechpartner für unser Schulprojekt.</p>
+  </div>
+
+  <div class="contact-cards">
+    <% for (const person of contacts) { %>
+      <article class="card">
+        <div class="card-body">
+          <h2 class="card-title h5"><%= person.name %></h2>
+          <p class="card-text mb-0">Tel: <%= person.tel %><br>Email: <%= person.email %><br>Adresse: Haslach an der Mühl, Österreich</p>
+        </div>
+      </article>
+    <% } %>
+  </div>
+</section>

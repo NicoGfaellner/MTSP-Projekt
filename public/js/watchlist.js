@@ -1,23 +1,25 @@
 (() => {
   const storageKey = 'watchdeck.watchlists.v2';
   const legacyStorageKey = 'watchdeck.watchlist.v1';
-  const watchlistContainer = document.querySelector('[data-watchlist-results]');
-  const directoryContainer = document.querySelector('[data-status-directory]');
-  const listSelect = document.querySelector('[data-watchlist-select]');
-  const statusFilter = document.querySelector('[data-status-filter]');
-  const createForm = document.querySelector('[data-watchlist-create]');
-  const renameForm = document.querySelector('[data-watchlist-rename]');
+  const $ = selector => document.querySelector(selector);
+  const watchlistContainer = $('[data-watchlist-results]');
+  const directoryContainer = $('[data-status-directory]');
+  const listSelect = $('[data-watchlist-select]');
+  const statusFilter = $('[data-status-filter]');
+  const createForm = $('[data-watchlist-create]');
+  const renameForm = $('[data-watchlist-rename]');
   const renameInput = renameForm?.elements.namedItem('name');
-  const deleteButton = document.querySelector('[data-watchlist-delete]');
-  const pickerDialog = document.querySelector('[data-watchlist-dialog]');
-  const pickerItemLabel = document.querySelector('[data-watchlist-dialog-item]');
-  const pickerSelect = document.querySelector('[data-watchlist-target]');
-  const pickerStatus = document.querySelector('[data-watchlist-dialog-status]');
-  const pickerAddButton = document.querySelector('[data-watchlist-dialog-add]');
-  const pickerRemoveButton = document.querySelector('[data-watchlist-dialog-remove]');
-  const pickerCloseButton = document.querySelector('[data-watchlist-dialog-close]');
-  let announcement = document.querySelector('[data-watchlist-announcement]');
+  const deleteButton = $('[data-watchlist-delete]');
+  const pickerDialog = $('[data-watchlist-dialog]');
+  const pickerItemLabel = $('[data-watchlist-dialog-item]');
+  const pickerSelect = $('[data-watchlist-target]');
+  const pickerStatus = $('[data-watchlist-dialog-status]');
+  const pickerAddButton = $('[data-watchlist-dialog-add]');
+  const pickerRemoveButton = $('[data-watchlist-dialog-remove]');
+  const pickerCloseButton = $('[data-watchlist-dialog-close]');
+  let announcement = $('[data-watchlist-announcement]');
   let pendingItem = null;
+
   const statusOptions = [
     { value: 'watching', label: 'Schaue gerade' },
     { value: 'completed', label: 'Fertig geschaut' },
@@ -27,28 +29,42 @@
   ];
 
   if (!announcement) {
-    announcement = document.createElement('p');
-    announcement.className = 'visually-hidden';
-    announcement.setAttribute('aria-live', 'polite');
+    announcement = el('p', { className: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
     document.body.appendChild(announcement);
   }
 
-  function createListId() {
-    return `list-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  function el(tag, props = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, val] of Object.entries(props)) {
+      if (val == null) continue;
+      if (key === 'dataset') Object.assign(node.dataset, val);
+      else if (key === 'attrs') {
+        for (const [attr, attrVal] of Object.entries(val)) node.setAttribute(attr, attrVal);
+      } else {
+        node[key] = val;
+      }
+    }
+    node.append(...children.filter(child => child != null));
+    return node;
   }
+
+  const createListId = () => `list-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  const itemKey = item => `${item.type}:${item.id}`;
+  const detailUrl = item => `/${item.type === 'tv' ? 'tvshows' : 'movies'}/${encodeURIComponent(item.id)}`;
+  const activeList = () => state.lists.find(list => list.id === state.activeListId) || state.lists[0];
+  const hasDuplicateName = (name, excludedId) => {
+    const normalized = name.toLocaleLowerCase();
+    return state.lists.some(list => list.id !== excludedId && list.name.toLocaleLowerCase() === normalized);
+  };
 
   function normalizeItem(item) {
     if (!item || !['movie', 'tv'].includes(item.type) || item.id == null) return null;
-
     const id = String(item.id);
-    if (!/^[1-9]\d*$/.test(id)) return null;
-
     const title = typeof item.title === 'string' ? item.title.trim() : '';
-    if (!title) return null;
+    if (!/^[1-9]\d*$/.test(id) || !title) return null;
 
     const rawYear = String(item.year ?? '');
-    const posterPath = typeof item.posterPath === 'string' &&
-      /^\/[A-Za-z0-9._/-]+$/.test(item.posterPath)
+    const posterPath = typeof item.posterPath === 'string' && /^\/[A-Za-z0-9._/-]+$/.test(item.posterPath)
       ? item.posterPath
       : '';
 
@@ -61,6 +77,14 @@
     };
   }
 
+  const itemFromDataset = ds => normalizeItem({
+    id: ds.id,
+    type: ds.type,
+    title: ds.title,
+    year: ds.year,
+    posterPath: ds.posterPath
+  });
+
   function normalizeStatusEntry(entry) {
     if (!entry || !statusOptions.some(option => option.value === entry.status)) return null;
     const item = normalizeItem(entry);
@@ -69,61 +93,41 @@
 
   function normalizeList(list) {
     if (!list || typeof list !== 'object') return null;
-
     const id = typeof list.id === 'string' && list.id ? list.id : createListId();
     const name = typeof list.name === 'string' && list.name.trim()
       ? list.name.trim().slice(0, 40)
       : 'Meine Watchlist';
-    const items = Array.isArray(list.items)
-      ? list.items.map(normalizeItem).filter(Boolean)
-      : [];
-    const seenItems = new Set();
-
-    return {
-      id,
-      name,
-      items: items.filter(item => {
-        const key = `${item.type}:${item.id}`;
-        if (seenItems.has(key)) return false;
-        seenItems.add(key);
-        return true;
-      })
-    };
+    const seen = new Set();
+    const items = (Array.isArray(list.items) ? list.items : [])
+      .map(normalizeItem)
+      .filter(item => item && !seen.has(itemKey(item)) && seen.add(itemKey(item)));
+    return { id, name, items };
   }
 
   function createDefaultState(items = []) {
-    const list = {
-      id: createListId(),
-      name: 'Meine Watchlist',
-      items
-    };
+    const list = { id: createListId(), name: 'Meine Watchlist', items };
     return { lists: [list], activeListId: list.id, statusEntries: [] };
   }
 
   function normalizeState(value) {
-    const lists = Array.isArray(value?.lists)
-      ? value.lists.map(normalizeList).filter(Boolean)
-      : [];
+    const lists = Array.isArray(value?.lists) ? value.lists.map(normalizeList).filter(Boolean) : [];
     const seenIds = new Set();
-
     for (const list of lists) {
       while (seenIds.has(list.id)) list.id = createListId();
       seenIds.add(list.id);
     }
 
     const statusByKey = new Map();
-    const statusEntries = Array.isArray(value?.statusEntries)
-      ? value.statusEntries.map(normalizeStatusEntry).filter(Boolean)
-      : [];
-    statusEntries.forEach(item => statusByKey.set(itemKey(item), item));
+    (Array.isArray(value?.statusEntries) ? value.statusEntries : [])
+      .map(normalizeStatusEntry)
+      .filter(Boolean)
+      .forEach(item => statusByKey.set(itemKey(item), item));
 
     if (lists.length === 0) {
       return { ...createDefaultState(), statusEntries: [...statusByKey.values()] };
     }
 
-    const activeListId = lists.some(list => list.id === value?.activeListId)
-      ? value.activeListId
-      : lists[0].id;
+    const activeListId = lists.some(list => list.id === value?.activeListId) ? value.activeListId : lists[0].id;
     return { lists, activeListId, statusEntries: [...statusByKey.values()] };
   }
 
@@ -143,14 +147,14 @@
       // Ignore invalid legacy data and create a fresh list.
     }
 
-    const state = normalizeState(createDefaultState(oldItems));
+    const initial = normalizeState(createDefaultState(oldItems));
     try {
-      localStorage.setItem(storageKey, JSON.stringify(state));
+      localStorage.setItem(storageKey, JSON.stringify(initial));
       localStorage.removeItem(legacyStorageKey);
     } catch {
       // The list still works for this page if persistent storage is blocked.
     }
-    return state;
+    return initial;
   }
 
   let state = loadState();
@@ -174,12 +178,95 @@
     }
   }
 
-  function activeList() {
-    return state.lists.find(list => list.id === state.activeListId) || state.lists[0];
+  function updateState(mutator, message) {
+    const nextState = copyState();
+    if (mutator(nextState) === false) return false;
+    if (!saveState(nextState)) return false;
+    if (message) announcement.textContent = typeof message === 'function' ? message(nextState) : message;
+    render();
+    return true;
   }
 
-  function itemKey(item) {
-    return `${item.type}:${item.id}`;
+  function fillListOptions(select, preferredId) {
+    if (!select) return;
+    select.replaceChildren(
+      ...state.lists.map(list => el('option', { value: list.id, textContent: list.name }))
+    );
+    select.value = state.lists.some(list => list.id === preferredId) ? preferredId : activeList().id;
+  }
+
+  function createEmptyState(message, withLinks = false) {
+    const children = [el('p', { className: withLinks ? '' : 'mb-0', textContent: message })];
+    if (withLinks) {
+      children.push(el('p', { className: 'mb-0' },
+        el('a', { href: '/movies', textContent: 'Filme ansehen' }),
+        ' · ',
+        el('a', { href: '/tvshows', textContent: 'Serien ansehen' })
+      ));
+    }
+    return el('div', { className: 'content-panel' }, ...children);
+  }
+
+  function createStatusSelect(item) {
+    const select = el('select', {
+      className: 'form-select form-select-sm movie-status-select',
+      dataset: {
+        statusSelect: '',
+        id: item.id,
+        type: item.type,
+        title: item.title,
+        year: item.year || '',
+        posterPath: item.posterPath || ''
+      },
+      attrs: { 'aria-label': `Status für ${item.title}` }
+    },
+      el('option', { value: '', textContent: 'Status auswählen' }),
+      ...statusOptions.map(s => el('option', { value: s.value, textContent: s.label }))
+    );
+    const saved = state.statusEntries.find(entry => itemKey(entry) === itemKey(item));
+    select.value = saved?.status || item.status || '';
+    return select;
+  }
+
+  function createItemCard(item, { removable = false } = {}) {
+    const url = detailUrl(item);
+    const posterLink = item.posterPath
+      ? el('a', { href: url, attrs: { 'aria-label': `Details zu ${item.title} öffnen` } },
+          el('img', {
+            className: 'd-block w-100 rounded movie-card-poster',
+            src: `https://image.tmdb.org/t/p/w500${item.posterPath}`,
+            alt: `Poster zu ${item.title}`,
+            loading: 'lazy'
+          })
+        )
+      : null;
+
+    const removeButton = removable
+      ? el('button', {
+          type: 'button',
+          className: 'btn btn-sm watchlist-button watchlist-remove-button',
+          textContent: 'Aus dieser Watchlist entfernen',
+          dataset: { watchlistRemove: '', id: item.id, type: item.type },
+          attrs: { 'aria-label': `${item.title} aus der Watchlist entfernen` }
+        })
+      : null;
+
+    return el('div', { className: 'col' },
+      el('article', { className: 'movie-card' },
+        posterLink,
+        el('div', { className: 'movie-info text-break' },
+          el('h2', { className: 'h6 mb-1' },
+            el('a', { className: 'watchlist-title-link', href: url, textContent: item.title })
+          ),
+          el('span', {
+            className: 'watchlist-metadata',
+            textContent: `${item.year || 'Jahr offen'} · ${item.type === 'tv' ? 'Serie' : 'Film'}`
+          }),
+          removeButton,
+          createStatusSelect(item)
+        )
+      )
+    );
   }
 
   function updateAddButtons() {
@@ -200,53 +287,8 @@
     });
   }
 
-  function createStatusSelect(item) {
-    const select = document.createElement('select');
-    select.className = 'form-select form-select-sm movie-status-select';
-    select.dataset.statusSelect = '';
-    select.dataset.id = item.id;
-    select.dataset.type = item.type;
-    select.dataset.title = item.title;
-    select.dataset.year = item.year || '';
-    select.dataset.posterPath = item.posterPath || '';
-    select.setAttribute('aria-label', `Status für ${item.title}`);
-
-    const emptyOption = document.createElement('option');
-    emptyOption.value = '';
-    emptyOption.textContent = 'Status auswählen';
-    select.appendChild(emptyOption);
-
-    statusOptions.forEach(status => {
-      const option = document.createElement('option');
-      option.value = status.value;
-      option.textContent = status.label;
-      select.appendChild(option);
-    });
-
-    const saved = state.statusEntries.find(entry => itemKey(entry) === itemKey(item));
-    select.value = saved?.status || item.status || '';
-    return select;
-  }
-
-  function renderPickerOptions() {
-    if (!pickerSelect) return;
-
-    const selectedId = pickerSelect.value;
-    pickerSelect.replaceChildren();
-    state.lists.forEach(list => {
-      const option = document.createElement('option');
-      option.value = list.id;
-      option.textContent = list.name;
-      pickerSelect.appendChild(option);
-    });
-    pickerSelect.value = state.lists.some(list => list.id === selectedId)
-      ? selectedId
-      : activeList().id;
-  }
-
   function updatePickerState() {
     if (!pendingItem || !pickerSelect) return;
-
     const list = state.lists.find(item => item.id === pickerSelect.value) || activeList();
     const alreadySaved = list.items.some(item => itemKey(item) === itemKey(pendingItem));
     pickerStatus.textContent = alreadySaved
@@ -257,461 +299,232 @@
     pickerRemoveButton.textContent = `Aus „${list.name}“ entfernen`;
   }
 
-  function openPicker(item) {
-    if (!pickerDialog || !pickerSelect) return;
-
-    pendingItem = item;
-    pickerItemLabel.textContent = item.title;
-    renderPickerOptions();
-    pickerSelect.value = activeList().id;
-    updatePickerState();
-    pickerDialog.showModal();
-  }
-
-  function detailUrl(item) {
-    const section = item.type === 'tv' ? 'tvshows' : 'movies';
-    return `/${section}/${encodeURIComponent(item.id)}`;
-  }
-
-  function createWatchlistCard(item) {
-    const column = document.createElement('div');
-    column.className = 'col';
-
-    const card = document.createElement('article');
-    card.className = 'movie-card';
-
-    if (item.posterPath) {
-      const posterLink = document.createElement('a');
-      posterLink.href = detailUrl(item);
-      posterLink.setAttribute('aria-label', `Details zu ${item.title} öffnen`);
-
-      const poster = document.createElement('img');
-      poster.className = 'd-block w-100 rounded';
-      poster.src = `https://image.tmdb.org/t/p/w500${item.posterPath}`;
-      poster.alt = `Poster zu ${item.title}`;
-      poster.loading = 'lazy';
-      poster.style.aspectRatio = '2 / 3';
-      poster.style.objectFit = 'cover';
-      posterLink.appendChild(poster);
-      card.appendChild(posterLink);
-    }
-
-    const info = document.createElement('div');
-    info.className = 'movie-info text-break';
-
-    const title = document.createElement('h2');
-    title.className = 'h6 mb-1';
-
-    const titleLink = document.createElement('a');
-    titleLink.className = 'watchlist-title-link';
-    titleLink.href = detailUrl(item);
-    titleLink.textContent = item.title;
-    title.appendChild(titleLink);
-    info.appendChild(title);
-
-    const metadata = document.createElement('span');
-    metadata.className = 'watchlist-metadata';
-    metadata.textContent = `${item.year || 'Jahr offen'} · ${item.type === 'tv' ? 'Serie' : 'Film'}`;
-    info.appendChild(metadata);
-
-    const removeButton = document.createElement('button');
-    removeButton.type = 'button';
-    removeButton.className = 'btn btn-sm watchlist-button watchlist-remove-button';
-    removeButton.dataset.watchlistRemove = '';
-    removeButton.dataset.id = item.id;
-    removeButton.dataset.type = item.type;
-    removeButton.textContent = 'Aus dieser Watchlist entfernen';
-    removeButton.setAttribute('aria-label', `${item.title} aus der Watchlist entfernen`);
-    info.appendChild(removeButton);
-    info.appendChild(createStatusSelect(item));
-
-    card.appendChild(info);
-    column.appendChild(card);
-    return column;
-  }
-
-  function renderListControls() {
-    if (listSelect) {
-      listSelect.replaceChildren();
-      state.lists.forEach(list => {
-        const option = document.createElement('option');
-        option.value = list.id;
-        option.textContent = list.name;
-        listSelect.appendChild(option);
-      });
-      listSelect.value = activeList().id;
-    }
-
-    if (renameInput && document.activeElement !== renameInput) {
-      renameInput.value = activeList().name;
-    }
-  }
-
   function renderWatchlist() {
     if (!watchlistContainer) return;
-
     const list = activeList();
     if (list.items.length === 0) {
-      const emptyState = document.createElement('div');
-      emptyState.className = 'content-panel';
-
-      const message = document.createElement('p');
-      message.textContent = `„${list.name}“ ist noch leer. Füge Filme oder Serien über „Zur Watchlist hinzufügen“ hinzu.`;
-      emptyState.appendChild(message);
-
-      const links = document.createElement('p');
-      links.className = 'mb-0';
-
-      const moviesLink = document.createElement('a');
-      moviesLink.href = '/movies';
-      moviesLink.textContent = 'Filme ansehen';
-      links.appendChild(moviesLink);
-      links.append(' · ');
-
-      const seriesLink = document.createElement('a');
-      seriesLink.href = '/tvshows';
-      seriesLink.textContent = 'Serien ansehen';
-      links.appendChild(seriesLink);
-      emptyState.appendChild(links);
-      watchlistContainer.replaceChildren(emptyState);
+      watchlistContainer.replaceChildren(
+        createEmptyState(`„${list.name}“ ist noch leer. Füge Filme oder Serien über „Zur Watchlist hinzufügen“ hinzu.`, true)
+      );
       return;
     }
-
-    const row = document.createElement('div');
-    row.className = 'row row-cols-2 row-cols-md-3 row-cols-lg-5 g-2 g-md-4';
-    list.items.forEach(item => row.appendChild(createWatchlistCard(item)));
-    watchlistContainer.replaceChildren(row);
-  }
-
-  function createDirectoryCard(item) {
-    const column = document.createElement('div');
-    column.className = 'col';
-
-    const card = document.createElement('article');
-    card.className = 'movie-card';
-
-    if (item.posterPath) {
-      const posterLink = document.createElement('a');
-      posterLink.href = detailUrl(item);
-      posterLink.setAttribute('aria-label', `Details zu ${item.title} öffnen`);
-
-      const poster = document.createElement('img');
-      poster.className = 'd-block w-100 rounded';
-      poster.src = `https://image.tmdb.org/t/p/w500${item.posterPath}`;
-      poster.alt = `Poster zu ${item.title}`;
-      poster.loading = 'lazy';
-      poster.style.aspectRatio = '2 / 3';
-      poster.style.objectFit = 'cover';
-      posterLink.appendChild(poster);
-      card.appendChild(posterLink);
-    }
-
-    const info = document.createElement('div');
-    info.className = 'movie-info text-break';
-
-    const heading = document.createElement('h2');
-    heading.className = 'h6 mb-1';
-    const titleLink = document.createElement('a');
-    titleLink.className = 'watchlist-title-link';
-    titleLink.href = detailUrl(item);
-    titleLink.textContent = item.title;
-    heading.appendChild(titleLink);
-    info.appendChild(heading);
-
-    const metadata = document.createElement('span');
-    metadata.className = 'watchlist-metadata';
-    metadata.textContent = `${item.year || 'Jahr offen'} · ${item.type === 'tv' ? 'Serie' : 'Film'}`;
-    info.appendChild(metadata);
-    info.appendChild(createStatusSelect(item));
-
-    card.appendChild(info);
-    column.appendChild(card);
-    return column;
+    watchlistContainer.replaceChildren(
+      el('div', { className: 'row row-cols-2 row-cols-md-3 row-cols-lg-5 g-2 g-md-4' },
+        ...list.items.map(item => createItemCard(item, { removable: true }))
+      )
+    );
   }
 
   function renderStatusDirectory() {
     if (!directoryContainer) return;
-
-    directoryContainer.replaceChildren();
     const selectedStatus = statusFilter?.value || '';
-    const matchingEntries = state.statusEntries.filter(item =>
-      !selectedStatus || item.status === selectedStatus
-    );
+    const matching = state.statusEntries.filter(item => !selectedStatus || item.status === selectedStatus);
 
-    if (matchingEntries.length === 0) {
-      const emptyState = document.createElement('div');
-      emptyState.className = 'content-panel';
-      const message = document.createElement('p');
-      if (selectedStatus) {
-        const label = statusOptions.find(status => status.value === selectedStatus)?.label;
-        message.textContent = `Im Status „${label}“ gibt es noch keine Titel.`;
-      } else {
-        message.textContent = 'Dein Verzeichnis ist noch leer. Wähle bei einem Film oder einer Serie einen Status aus.';
-      }
-      emptyState.appendChild(message);
-
-      if (!selectedStatus) {
-        const links = document.createElement('p');
-        links.className = 'mb-0';
-        const moviesLink = document.createElement('a');
-        moviesLink.href = '/movies';
-        moviesLink.textContent = 'Filme ansehen';
-        links.appendChild(moviesLink);
-        links.append(' · ');
-        const seriesLink = document.createElement('a');
-        seriesLink.href = '/tvshows';
-        seriesLink.textContent = 'Serien ansehen';
-        links.appendChild(seriesLink);
-        emptyState.appendChild(links);
-      }
-
-      directoryContainer.appendChild(emptyState);
+    if (matching.length === 0) {
+      const label = statusOptions.find(s => s.value === selectedStatus)?.label;
+      const msg = selectedStatus
+        ? `Im Status „${label}“ gibt es noch keine Titel.`
+        : 'Dein Verzeichnis ist noch leer. Wähle bei einem Film oder einer Serie einen Status aus.';
+      directoryContainer.replaceChildren(createEmptyState(msg, !selectedStatus));
       return;
     }
 
-    const groups = statusOptions
+    const sections = statusOptions
       .map(status => ({
         ...status,
-        items: matchingEntries
+        items: matching
           .filter(item => item.status === status.value)
           .sort((a, b) => a.title.localeCompare(b.title, 'de'))
       }))
-      .filter(group => group.items.length > 0);
+      .filter(group => group.items.length > 0)
+      .map(group => el('section', { className: 'status-directory-group' },
+        el('h2', { className: 'section-title h4', textContent: `${group.label} (${group.items.length})` }),
+        el('div', { className: 'row row-cols-2 row-cols-md-3 row-cols-lg-5 g-2 g-md-4' },
+          ...group.items.map(item => createItemCard(item))
+        )
+      ));
 
-    groups.forEach(group => {
-      const section = document.createElement('section');
-      section.className = 'status-directory-group';
-
-      const heading = document.createElement('h2');
-      heading.className = 'section-title h4';
-      heading.textContent = `${group.label} (${group.items.length})`;
-      section.appendChild(heading);
-
-      const row = document.createElement('div');
-      row.className = 'row row-cols-2 row-cols-md-3 row-cols-lg-5 g-2 g-md-4';
-      group.items.forEach(item => row.appendChild(createDirectoryCard(item)));
-      section.appendChild(row);
-      directoryContainer.appendChild(section);
-    });
+    directoryContainer.replaceChildren(...sections);
   }
 
   function render() {
-    renderListControls();
+    fillListOptions(listSelect, activeList().id);
+    if (renameInput && document.activeElement !== renameInput) {
+      renameInput.value = activeList().name;
+    }
     updateAddButtons();
     updateStatusControls();
     renderWatchlist();
     renderStatusDirectory();
     if (pickerDialog?.open && pendingItem) {
-      renderPickerOptions();
+      fillListOptions(pickerSelect, pickerSelect.value);
       updatePickerState();
     }
   }
 
-  function hasDuplicateName(name, excludedId) {
-    const normalizedName = name.toLocaleLowerCase();
-    return state.lists.some(list =>
-      list.id !== excludedId && list.name.toLocaleLowerCase() === normalizedName
-    );
-  }
-
   createForm?.addEventListener('submit', event => {
     event.preventDefault();
-    const nameInput = createForm.elements.namedItem('name');
-    const name = String(nameInput.value || '').trim().slice(0, 40);
+    const name = String(createForm.elements.namedItem('name').value || '').trim().slice(0, 40);
     if (!name) return;
     if (hasDuplicateName(name)) {
       announcement.textContent = 'Es gibt bereits eine Watchlist mit diesem Namen.';
       return;
     }
-
-    const nextState = copyState();
-    const list = { id: createListId(), name, items: [] };
-    nextState.lists.push(list);
-    nextState.activeListId = list.id;
-
-    if (saveState(nextState)) {
+    if (updateState(next => {
+      const list = { id: createListId(), name, items: [] };
+      next.lists.push(list);
+      next.activeListId = list.id;
+    }, `Watchlist „${name}“ erstellt.`)) {
       createForm.reset();
-      render();
-      announcement.textContent = `Watchlist „${name}“ erstellt.`;
     }
   });
 
   listSelect?.addEventListener('change', () => {
     if (!state.lists.some(list => list.id === listSelect.value)) return;
-    const nextState = copyState();
-    nextState.activeListId = listSelect.value;
-    if (saveState(nextState)) render();
+    updateState(next => { next.activeListId = listSelect.value; });
   });
 
   renameForm?.addEventListener('submit', event => {
     event.preventDefault();
     const name = String(renameInput.value || '').trim().slice(0, 40);
     if (!name) return;
-
     const list = activeList();
     if (hasDuplicateName(name, list.id)) {
       announcement.textContent = 'Es gibt bereits eine Watchlist mit diesem Namen.';
       return;
     }
-
-    const nextState = copyState();
-    const updatedList = nextState.lists.find(item => item.id === list.id);
-    updatedList.name = name;
-    if (saveState(nextState)) {
-      render();
-      announcement.textContent = `Watchlist in „${name}“ umbenannt.`;
-    }
+    updateState(next => {
+      next.lists.find(item => item.id === list.id).name = name;
+    }, `Watchlist in „${name}“ umbenannt.`);
   });
 
   deleteButton?.addEventListener('click', () => {
     const list = activeList();
-    const isLastList = state.lists.length === 1;
-    const warning = isLastList
+    const isLast = state.lists.length === 1;
+    const warning = isLast
       ? `„${list.name}“ und alle ${list.items.length} Einträge löschen? Danach wird eine neue leere „Meine Watchlist“ angelegt.`
       : `„${list.name}“ und alle ${list.items.length} Einträge löschen?`;
-
     if (!window.confirm(warning)) return;
 
-    const nextState = copyState();
-    nextState.lists = nextState.lists.filter(item => item.id !== list.id);
-
-    if (nextState.lists.length === 0) {
-      const freshList = { id: createListId(), name: 'Meine Watchlist', items: [] };
-      nextState.lists.push(freshList);
-      nextState.activeListId = freshList.id;
-    } else {
-      nextState.activeListId = nextState.lists[0].id;
-    }
-
-    if (saveState(nextState)) {
-      render();
-      announcement.textContent = isLastList
-        ? 'Watchlist gelöscht. Eine neue leere Meine Watchlist wurde angelegt.'
-        : `Watchlist „${list.name}“ gelöscht.`;
-    }
+    updateState(next => {
+      next.lists = next.lists.filter(item => item.id !== list.id);
+      if (next.lists.length === 0) {
+        const fresh = { id: createListId(), name: 'Meine Watchlist', items: [] };
+        next.lists.push(fresh);
+      }
+      next.activeListId = next.lists[0].id;
+    }, isLast
+      ? 'Watchlist gelöscht. Eine neue leere Meine Watchlist wurde angelegt.'
+      : `Watchlist „${list.name}“ gelöscht.`);
   });
 
   statusFilter?.addEventListener('change', renderStatusDirectory);
 
   document.addEventListener('change', event => {
-    const select = event.target instanceof HTMLSelectElement &&
-      event.target.matches('[data-status-select]')
+    const select = event.target instanceof HTMLSelectElement && event.target.matches('[data-status-select]')
       ? event.target
       : null;
     if (!select) return;
 
-    const item = normalizeItem({
-      id: select.dataset.id,
-      type: select.dataset.type,
-      title: select.dataset.title,
-      year: select.dataset.year,
-      posterPath: select.dataset.posterPath
-    });
+    const item = itemFromDataset(select.dataset);
     if (!item) return;
 
-    const nextState = copyState();
-    const existingIndex = nextState.statusEntries.findIndex(entry => itemKey(entry) === itemKey(item));
+    let message = '';
+    const updated = updateState(next => {
+      const idx = next.statusEntries.findIndex(entry => itemKey(entry) === itemKey(item));
+      if (!select.value) {
+        if (idx < 0) return false;
+        next.statusEntries.splice(idx, 1);
+        message = `Status von „${item.title}“ entfernt.`;
+      } else {
+        const option = statusOptions.find(status => status.value === select.value);
+        if (!option) return false;
+        const entry = { ...item, status: select.value };
+        if (idx >= 0) next.statusEntries[idx] = entry;
+        else next.statusEntries.push(entry);
+        message = `„${item.title}“: ${option.label}.`;
+      }
+    });
 
-    if (!select.value) {
-      if (existingIndex < 0) return;
-      nextState.statusEntries.splice(existingIndex, 1);
-      announcement.textContent = `Status von „${item.title}“ entfernt.`;
-    } else {
-      if (!statusOptions.some(status => status.value === select.value)) return;
-      const entry = { ...item, status: select.value };
-      if (existingIndex >= 0) nextState.statusEntries[existingIndex] = entry;
-      else nextState.statusEntries.push(entry);
-
-      const statusLabel = statusOptions.find(status => status.value === select.value).label;
-      announcement.textContent = `„${item.title}“: ${statusLabel}.`;
-    }
-
-    if (saveState(nextState)) render();
-    else updateStatusControls();
+    if (updated && message) announcement.textContent = message;
+    else if (!updated) updateStatusControls();
   });
 
   pickerSelect?.addEventListener('change', updatePickerState);
 
   pickerAddButton?.addEventListener('click', () => {
     if (!pendingItem || !pickerSelect) return;
-
-    const nextState = copyState();
-    const list = nextState.lists.find(item => item.id === pickerSelect.value);
-    if (!list || list.items.some(item => itemKey(item) === itemKey(pendingItem))) return;
-
-    list.items.push(pendingItem);
-    nextState.activeListId = list.id;
-    if (saveState(nextState)) {
-      announcement.textContent = `Zu „${list.name}“ hinzugefügt.`;
-      render();
+    let listName = '';
+    const saved = updateState(next => {
+      const list = next.lists.find(item => item.id === pickerSelect.value);
+      if (!list || list.items.some(item => itemKey(item) === itemKey(pendingItem))) return false;
+      list.items.push(pendingItem);
+      next.activeListId = list.id;
+      listName = list.name;
+    });
+    if (saved) {
+      announcement.textContent = `Zu „${listName}“ hinzugefügt.`;
       pickerDialog.close();
     }
   });
 
   pickerRemoveButton?.addEventListener('click', () => {
     if (!pendingItem || !pickerSelect) return;
-
-    const nextState = copyState();
-    const list = nextState.lists.find(item => item.id === pickerSelect.value);
-    if (!list) return;
-
-    const itemIndex = list.items.findIndex(item => itemKey(item) === itemKey(pendingItem));
-    if (itemIndex < 0) return;
-
-    list.items.splice(itemIndex, 1);
-    nextState.activeListId = list.id;
-    if (saveState(nextState)) {
-      announcement.textContent = `Aus „${list.name}“ entfernt.`;
-      render();
+    let listName = '';
+    const saved = updateState(next => {
+      const list = next.lists.find(item => item.id === pickerSelect.value);
+      if (!list) return false;
+      const idx = list.items.findIndex(item => itemKey(item) === itemKey(pendingItem));
+      if (idx < 0) return false;
+      list.items.splice(idx, 1);
+      next.activeListId = list.id;
+      listName = list.name;
+    });
+    if (saved) {
+      announcement.textContent = `Aus „${listName}“ entfernt.`;
       pickerDialog.close();
     }
   });
 
   pickerCloseButton?.addEventListener('click', () => pickerDialog.close());
-  pickerDialog?.addEventListener('close', () => {
-    pendingItem = null;
-  });
+  pickerDialog?.addEventListener('close', () => { pendingItem = null; });
 
   document.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     const addButton = target?.closest('[data-watchlist-add]');
     if (addButton) {
-      const item = normalizeItem({
-        id: addButton.dataset.id,
-        type: addButton.dataset.type,
-        title: addButton.dataset.title,
-        year: addButton.dataset.year,
-        posterPath: addButton.dataset.posterPath
-      });
-      if (item) openPicker(item);
+      const item = itemFromDataset(addButton.dataset);
+      if (item && pickerDialog && pickerSelect) {
+        pendingItem = item;
+        pickerItemLabel.textContent = item.title;
+        fillListOptions(pickerSelect, activeList().id);
+        updatePickerState();
+        pickerDialog.showModal();
+      }
       return;
     }
 
-    const button = target?.closest('[data-watchlist-remove]');
-    if (!button) return;
-
-    const type = button.dataset.type;
-    const id = String(button.dataset.id || '');
+    const removeButton = target?.closest('[data-watchlist-remove]');
+    if (!removeButton) return;
+    const type = removeButton.dataset.type;
+    const id = String(removeButton.dataset.id || '');
     if (!['movie', 'tv'].includes(type) || !/^[1-9]\d*$/.test(id)) return;
 
-    const nextState = copyState();
-    const list = nextState.lists.find(item => item.id === nextState.activeListId);
-    const existingIndex = list.items.findIndex(item => itemKey(item) === `${type}:${id}`);
-
-    if (existingIndex < 0) return;
-    list.items.splice(existingIndex, 1);
-    announcement.textContent = `Eintrag aus „${list.name}“ entfernt.`;
-
-    if (saveState(nextState)) render();
+    let listName = '';
+    const removed = updateState(next => {
+      const list = next.lists.find(item => item.id === next.activeListId);
+      const idx = list?.items.findIndex(item => itemKey(item) === `${type}:${id}`) ?? -1;
+      if (idx < 0) return false;
+      list.items.splice(idx, 1);
+      listName = list.name;
+    });
+    if (removed) announcement.textContent = `Eintrag aus „${listName}“ entfernt.`;
   });
 
   window.addEventListener('storage', event => {
     if (event.key !== storageKey && event.key !== null) return;
-
     try {
-      state = event.newValue
-        ? normalizeState(JSON.parse(event.newValue))
-        : createDefaultState();
+      state = event.newValue ? normalizeState(JSON.parse(event.newValue)) : createDefaultState();
     } catch {
       state = createDefaultState();
     }
