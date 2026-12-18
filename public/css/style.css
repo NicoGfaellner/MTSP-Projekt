@@ -108,7 +108,11 @@ button:focus-visible,
 }
 
 .site-search .form-control:focus,
-.help-form .form-control:focus {
+.help-form .form-control:focus,
+.watchlist-form .form-control:focus,
+.watchlist-form .form-select:focus {
+    color: var(--heading-color);
+    background-color: var(--surface-bg);
     border-color: var(--link-color);
     box-shadow: 0 0 0 2px var(--button-bg);
 }
@@ -117,6 +121,11 @@ button:focus-visible,
 .help-form .form-control::placeholder,
 .home-search .form-control::placeholder {
     color: var(--muted-color);
+    opacity: 1;
+}
+
+.watchlist-form .form-control::placeholder {
+    color: #ffffff;
     opacity: 1;
 }
 
