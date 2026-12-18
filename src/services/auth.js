@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 
 const SESSION_COOKIE = 'watchdeck_session';
 const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
+const hasExplicitSessionSecret = Boolean(process.env.SESSION_SECRET);
 
 function getSessionSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
@@ -110,8 +111,12 @@ function attachUser(req, res, next) {
   next();
 }
 
+const DUMMY_HASH = hashPassword('watchdeck-timing-dummy-value');
+
 module.exports = {
   SESSION_COOKIE,
+  DUMMY_HASH,
+  hasExplicitSessionSecret,
   hashPassword,
   verifyPassword,
   createSessionToken,

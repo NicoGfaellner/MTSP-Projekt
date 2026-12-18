@@ -2,8 +2,18 @@ const express = require('express');
 const db = require('../services/db');
 const { clearSessionCookie } = require('../services/auth');
 const { normalizeState } = require('../services/watchlist-schema');
+const { noStore } = require('../middleware/security');
+const { createRateLimiter } = require('../middleware/rate-limit');
 
 const router = express.Router();
+
+const apiLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 60,
+  onLimit: (req, res) => res.status(429).json({ error: 'Zu viele Anfragen. Bitte kurz warten.' })
+});
+
+router.use('/api/watchlist', noStore, apiLimiter);
 
 router.get('/api/watchlist', async (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Nicht angemeldet.' });

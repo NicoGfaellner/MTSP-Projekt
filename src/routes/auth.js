@@ -1,7 +1,10 @@
 const express = require('express');
 const db = require('../services/db');
 const { createDefaultState } = require('../services/watchlist-schema');
+const { noStore } = require('../middleware/security');
+const { createRateLimiter } = require('../middleware/rate-limit');
 const {
+  DUMMY_HASH,
   hashPassword,
   verifyPassword,
   setSessionCookie,
@@ -11,12 +14,30 @@ const {
 const router = express.Router();
 const usernamePattern = /^[a-zA-Z0-9._-]{3,24}$/;
 
-router.get('/login', (req, res) => {
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 10,
+  onLimit: (req, res) => res.status(429).render('pages/login', {
+    error: 'Zu viele Anmeldeversuche. Bitte warte ein paar Minuten.',
+    username: String(req.body?.username ?? '').trim()
+  })
+});
+
+const registerLimiter = createRateLimiter({
+  windowMs: 60 * 60_000,
+  max: 5,
+  onLimit: (req, res) => res.status(429).render('pages/register', {
+    error: 'Zu viele Registrierungen. Bitte versuche es später erneut.',
+    username: String(req.body?.username ?? '').trim()
+  })
+});
+
+router.get('/login', noStore, (req, res) => {
   if (req.user) return res.redirect('/watchlist');
   res.render('pages/login', { error: null, username: '' });
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', noStore, loginLimiter, async (req, res) => {
   const username = String(req.body?.username ?? '').trim();
   const password = String(req.body?.password ?? '');
 
@@ -29,7 +50,8 @@ router.post('/login', async (req, res) => {
 
   try {
     const user = await db.getUserByUsername(username);
-    if (!user || !verifyPassword(password, user.passwordHash)) {
+    const valid = verifyPassword(password, user ? user.passwordHash : DUMMY_HASH);
+    if (!user || !valid) {
       return res.status(401).render('pages/login', {
         error: 'Benutzername oder Passwort ist falsch.',
         username
@@ -47,12 +69,12 @@ router.post('/login', async (req, res) => {
   }
 });
 
-router.get('/register', (req, res) => {
+router.get('/register', noStore, (req, res) => {
   if (req.user) return res.redirect('/watchlist');
   res.render('pages/register', { error: null, username: '' });
 });
 
-router.post('/register', async (req, res) => {
+router.post('/register', noStore, registerLimiter, async (req, res) => {
   const username = String(req.body?.username ?? '').trim();
   const password = String(req.body?.password ?? '');
   const passwordConfirm = String(req.body?.passwordConfirm ?? '');
@@ -62,8 +84,8 @@ router.post('/register', async (req, res) => {
   if (!usernamePattern.test(username)) {
     return fail(400, 'Benutzername muss 3–24 Zeichen lang sein (Buchstaben, Zahlen, ., _, -).');
   }
-  if (password.length < 6 || password.length > 100) {
-    return fail(400, 'Das Passwort muss zwischen 6 und 100 Zeichen lang sein.');
+  if (password.length < 8 || password.length > 100) {
+    return fail(400, 'Das Passwort muss zwischen 8 und 100 Zeichen lang sein.');
   }
   if (password !== passwordConfirm) {
     return fail(400, 'Die Passwörter stimmen nicht überein.');

@@ -7,11 +7,13 @@ dotenv.config({ path: path.join(__dirname, 'api.env') });
 const express = require('express');
 const expressLayouts = require('express-ejs-layouts');
 const requestLogger = require('./src/middleware/request-logger');
+const { securityHeaders, verifySameOrigin } = require('./src/middleware/security');
+const { createRateLimiter } = require('./src/middleware/rate-limit');
 const createCatalogRouter = require('./src/routes/catalog');
 const authRouter = require('./src/routes/auth');
 const watchlistApiRouter = require('./src/routes/watchlist-api');
 const db = require('./src/services/db');
-const { attachUser } = require('./src/services/auth');
+const { attachUser, hasExplicitSessionSecret } = require('./src/services/auth');
 const movieIds = require('./src/data/movies');
 const tvShowIds = require('./src/data/tvshows');
 const { fetchTitleBatch, searchTitles, createCachedLoader } = require('./src/services/tmdb');
@@ -19,12 +21,14 @@ const { fetchTitleBatch, searchTitles, createCachedLoader } = require('./src/ser
 const server = express();
 server.disable('x-powered-by');
 server.set('trust proxy', 1);
+server.use(securityHeaders);
 
 server.use(express.static(path.join(__dirname, 'public'), {
   maxAge: process.env.NODE_ENV === 'production' ? '1d' : 0
 }));
 server.use(express.urlencoded({ extended: true }));
 server.use(express.json({ limit: '256kb' }));
+server.use(verifySameOrigin);
 server.use(requestLogger);
 server.use(attachUser);
 
@@ -130,8 +134,14 @@ for (const egg of easterEggs) {
   }));
 }
 
+const helpLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10 });
+
 server.get('/help', (req, res) => res.render('pages/help', { submitted: false }));
-server.post('/help', (req, res) => res.render('pages/help', { submitted: true }));
+server.post('/help', helpLimiter, (req, res) => res.render('pages/help', { submitted: true }));
+
+if (process.env.NODE_ENV === 'production' && !hasExplicitSessionSecret) {
+  console.warn('WARNUNG: SESSION_SECRET ist nicht explizit gesetzt.');
+}
 
 const port = process.env.PORT || 3000;
 server.listen(port, () => {
