@@ -1,6 +1,7 @@
 (() => {
   const storageKey = 'watchdeck.watchlists.v2';
   const legacyStorageKey = 'watchdeck.watchlist.v1';
+  const isLoggedIn = Boolean(document.body.dataset.user);
   const $ = selector => document.querySelector(selector);
   const watchlistContainer = $('[data-watchlist-results]');
   const directoryContainer = $('[data-status-directory]');
@@ -105,12 +106,12 @@
     return { lists, activeListId, statusEntries: [...statusByKey.values()] };
   }
 
-  function loadState() {
+  function readLocalSnapshot() {
     try {
       const stored = localStorage.getItem(storageKey);
       if (stored) return normalizeState(JSON.parse(stored));
     } catch {
-      // Fallback to legacy migration or fresh state if storage is unavailable/invalid.
+      return null;
     }
 
     let oldItems = [];
@@ -119,7 +120,12 @@
       if (Array.isArray(legacy)) oldItems = legacy.map(normalizeItem).filter(Boolean);
     } catch {}
 
-    const initial = normalizeState(createDefaultState(oldItems));
+    return oldItems.length > 0 ? normalizeState(createDefaultState(oldItems)) : null;
+  }
+
+  function loadState() {
+    const snapshot = readLocalSnapshot();
+    const initial = snapshot || normalizeState(createDefaultState());
     try {
       localStorage.setItem(storageKey, JSON.stringify(initial));
       localStorage.removeItem(legacyStorageKey);
@@ -127,9 +133,44 @@
     return initial;
   }
 
-  let state = loadState();
+  function isEmptyDefaultState(value) {
+    return (
+      value.lists.length === 1 &&
+      value.lists[0]?.items.length === 0 &&
+      value.lists[0]?.name === 'Meine Watchlist' &&
+      value.statusEntries.length === 0
+    );
+  }
+
+  let state = isLoggedIn ? createDefaultState() : loadState();
+  let saveQueue = Promise.resolve();
+
+  function syncToServer(nextState) {
+    saveQueue = saveQueue
+      .then(async () => {
+        const res = await fetch('/api/watchlist', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextState)
+        });
+        if (!res.ok) {
+          announcement.textContent = res.status === 401
+            ? 'Sitzung abgelaufen. Bitte melde dich erneut an.'
+            : 'Änderung konnte nicht in der Datenbank gespeichert werden.';
+        }
+      })
+      .catch(() => {
+        announcement.textContent = 'Änderung konnte nicht in der Datenbank gespeichert werden.';
+      });
+    return saveQueue;
+  }
 
   function saveState(nextState) {
+    if (isLoggedIn) {
+      state = nextState;
+      syncToServer(nextState);
+      return true;
+    }
     try {
       localStorage.setItem(storageKey, JSON.stringify(nextState));
       state = nextState;
@@ -444,7 +485,7 @@
   });
 
   window.addEventListener('storage', event => {
-    if (event.key !== storageKey && event.key !== null) return;
+    if (isLoggedIn || (event.key !== storageKey && event.key !== null)) return;
     try {
       state = event.newValue ? normalizeState(JSON.parse(event.newValue)) : createDefaultState();
     } catch {
@@ -453,5 +494,37 @@
     render();
   });
 
-  render();
+  async function init() {
+    render();
+    if (!isLoggedIn) return;
+
+    try {
+      const res = await fetch('/api/watchlist');
+      if (!res.ok) {
+        announcement.textContent = 'Watchlists konnten nicht aus der Datenbank geladen werden.';
+        return;
+      }
+
+      const payload = await res.json();
+      const remoteState = normalizeState(payload.state);
+      const localState = readLocalSnapshot();
+
+      if (isEmptyDefaultState(remoteState) && localState && !isEmptyDefaultState(localState)) {
+        state = localState;
+        await syncToServer(localState);
+        try {
+          localStorage.removeItem(storageKey);
+          localStorage.removeItem(legacyStorageKey);
+        } catch {}
+        announcement.textContent = 'Lokale Watchlists wurden in dein Konto übernommen.';
+      } else {
+        state = remoteState;
+      }
+      render();
+    } catch {
+      announcement.textContent = 'Watchlists konnten nicht aus der Datenbank geladen werden.';
+    }
+  }
+
+  init();
 })();

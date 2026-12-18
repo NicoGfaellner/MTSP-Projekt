@@ -1,21 +1,32 @@
 const path = require('path');
+const dotenv = require('dotenv');
+
+dotenv.config({ path: path.join(__dirname, '.env') });
+dotenv.config({ path: path.join(__dirname, 'api.env') });
+
 const express = require('express');
 const expressLayouts = require('express-ejs-layouts');
 const requestLogger = require('./src/middleware/request-logger');
 const createCatalogRouter = require('./src/routes/catalog');
+const authRouter = require('./src/routes/auth');
+const watchlistApiRouter = require('./src/routes/watchlist-api');
+const db = require('./src/services/db');
+const { attachUser } = require('./src/services/auth');
 const movieIds = require('./src/data/movies');
 const tvShowIds = require('./src/data/tvshows');
 const { fetchTitleBatch, searchTitles, createCachedLoader } = require('./src/services/tmdb');
-require('dotenv').config({ path: path.join(__dirname, 'api.env') });
 
 const server = express();
 server.disable('x-powered-by');
+server.set('trust proxy', 1);
 
 server.use(express.static(path.join(__dirname, 'public'), {
   maxAge: process.env.NODE_ENV === 'production' ? '1d' : 0
 }));
 server.use(express.urlencoded({ extended: true }));
+server.use(express.json({ limit: '256kb' }));
 server.use(requestLogger);
+server.use(attachUser);
 
 server.use(expressLayouts);
 server.set('views', path.join(__dirname, 'views'));
@@ -42,6 +53,9 @@ async function renderHome(req, res) {
   const data = apiKey ? await homeLoader.get(apiKey) : { movies: [], tvShows: [] };
   res.render('pages/index', data);
 }
+
+server.use(authRouter);
+server.use(watchlistApiRouter);
 
 server.get('/test-api', (req, res) => {
   if (!process.env.TMDB_API_KEY) return res.status(500).send('TMDB_API_KEY fehlt.');
@@ -121,5 +135,5 @@ server.post('/help', (req, res) => res.render('pages/help', { submitted: true })
 
 const port = process.env.PORT || 3000;
 server.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
+  console.log(`Server is running on port ${port} (DB: ${db.mode})`);
 });

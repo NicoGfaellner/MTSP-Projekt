@@ -115,7 +115,7 @@ async function fetchTitleWithProviders(type, id, apiKey) {
   return pending;
 }
 
-async function fetchTitleBatch(requests, apiKey, concurrency = 8) {
+async function fetchTitleBatch(requests, apiKey, concurrency = 20) {
   const results = new Array(requests.length);
   let nextIndex = 0;
 

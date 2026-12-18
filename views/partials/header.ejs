@@ -19,6 +19,16 @@
         <input class="form-control me-2" type="search" name="q" placeholder="Filme und Serien suchen..." aria-label="Filme und Serien suchen" required>
         <button class="btn" type="submit">Suchen</button>
       </form>
+      <div class="nav-auth">
+        <% if (currentUser) { %>
+          <span class="nav-user"><%= currentUser.username %></span>
+          <form action="/logout" method="post">
+            <button class="btn btn-sm nav-auth-button" type="submit">Abmelden</button>
+          </form>
+        <% } else { %>
+          <a class="btn btn-sm nav-auth-button" href="/login">Anmelden</a>
+        <% } %>
+      </div>
     </div>
   </div>
 </nav>

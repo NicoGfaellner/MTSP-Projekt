@@ -88,7 +88,8 @@ button:focus-visible,
 .home-search,
 .discover-button-outline,
 .watchlist-cancel-button,
-.watchlist-delete-button {
+.watchlist-delete-button,
+.nav-auth-button {
     border-radius: 2px;
 }
 
@@ -168,7 +169,35 @@ main { flex: 1; min-height: 60vh; }
 .contact-cards .card-text { color: var(--muted-color); overflow-wrap: anywhere; }
 
 .help-form { max-width: 720px; }
+.auth-form { max-width: 480px; }
 .help-form .form-label { color: var(--text-color); }
+
+.nav-auth {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-left: .75rem;
+}
+.nav-user {
+    color: var(--heading-color);
+    font-size: .9rem;
+    font-weight: 600;
+}
+.nav-auth-button {
+    color: var(--link-color);
+    border: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+.nav-auth-button:hover {
+    color: #ffffff;
+    background-color: var(--button-bg);
+    border-color: var(--button-bg);
+}
+.sync-status-note {
+    margin-top: .5rem;
+    color: var(--muted-color);
+    font-size: .9rem;
+}
 
 .watchdeck-home { padding-top: 2.5rem; padding-bottom: 3rem; }
 .home-intro { max-width: 760px; }
@@ -296,6 +325,7 @@ main { flex: 1; min-height: 60vh; }
 @media (max-width: 991.98px) {
     .site-navbar .navbar-collapse { padding: .5rem 0 1rem; }
     .site-search { max-width: 100%; margin-top: .75rem; }
+    .nav-auth { margin-left: 0; margin-top: .75rem; }
 }
 @media (max-width: 575.98px) {
     .content-page,

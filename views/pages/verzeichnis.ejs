@@ -2,6 +2,13 @@
   <div class="page-heading">
     <h1>Mein Verzeichnis</h1>
     <p>Deine Filme und Serien, geordnet nach deinem persönlichen Status.</p>
+    <p class="sync-status-note">
+      <% if (currentUser) { %>
+        Gespeichert im Konto <strong><%= currentUser.username %></strong> (geräteübergreifend in der Datenbank).
+      <% } else { %>
+        Aktuell nur lokal im Browser gespeichert. <a href="/login">Anmelden</a> oder <a href="/register">registrieren</a>, um dauerhaft in der Datenbank zu speichern.
+      <% } %>
+    </p>
   </div>
 
   <div class="status-directory-controls">

@@ -1,0 +1,30 @@
+<section class="content-page container">
+  <div class="page-heading">
+    <h1>Registrieren</h1>
+    <p>Erstelle ein Konto, damit deine Watchlists auf jedem Gerät verfügbar sind.</p>
+  </div>
+
+  <div class="help-form auth-form">
+    <% if (error) { %>
+      <div class="alert alert-danger" role="alert"><%= error %></div>
+    <% } %>
+
+    <form action="/register" method="post">
+      <div class="mb-3">
+        <label for="registerUsername" class="form-label">Benutzername</label>
+        <input id="registerUsername" class="form-control" name="username" type="text" value="<%= username %>" minlength="3" maxlength="24" pattern="[a-zA-Z0-9._-]{3,24}" autocomplete="username" required>
+      </div>
+      <div class="mb-3">
+        <label for="registerPassword" class="form-label">Passwort (mind. 6 Zeichen)</label>
+        <input id="registerPassword" class="form-control" name="password" type="password" minlength="6" maxlength="100" autocomplete="new-password" required>
+      </div>
+      <div class="mb-4">
+        <label for="registerPasswordConfirm" class="form-label">Passwort bestätigen</label>
+        <input id="registerPasswordConfirm" class="form-control" name="passwordConfirm" type="password" minlength="6" maxlength="100" autocomplete="new-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary">Konto erstellen</button>
+    </form>
+
+    <p class="mt-3 mb-0 small">Schon registriert? <a href="/login">Zur Anmeldung</a></p>
+  </div>
+</section>
