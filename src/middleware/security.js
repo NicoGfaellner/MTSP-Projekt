@@ -32,8 +32,20 @@ function securityHeaders(req, res, next) {
 function verifySameOrigin(req, res, next) {
   if (!MUTATING_METHODS.has(req.method)) return next();
 
+  const reject = () => {
+    if (req.path.startsWith('/api/')) {
+      return res.status(403).json({ error: 'Ungültige Anfragequelle.' });
+    }
+    return res.status(403).send('Ungültige Anfragequelle.');
+  };
+
+  if (req.get('sec-fetch-site') === 'cross-site') return reject();
+
   const source = req.get('origin') || req.get('referer');
-  if (!source) return next();
+  if (!source) {
+    if (req.path.startsWith('/api/')) return reject();
+    return next();
+  }
 
   const expectedHost = String(req.get('host') || '').toLowerCase();
   try {
@@ -43,10 +55,7 @@ function verifySameOrigin(req, res, next) {
     // Reject malformed Origin/Referer headers below.
   }
 
-  if (req.path.startsWith('/api/')) {
-    return res.status(403).json({ error: 'Ungültige Anfragequelle.' });
-  }
-  return res.status(403).send('Ungültige Anfragequelle.');
+  return reject();
 }
 
 function noStore(req, res, next) {

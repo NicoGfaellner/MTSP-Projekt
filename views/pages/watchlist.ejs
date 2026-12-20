@@ -15,7 +15,7 @@
     <form class="watchlist-form" data-watchlist-create>
       <label for="newWatchlistName">Neue Watchlist erstellen</label>
       <div class="watchlist-form-row">
-        <input id="newWatchlistName" class="form-control" name="name" type="text" maxlength="40" placeholder="z. B. Filmabend" required>
+        <input id="newWatchlistName" class="form-control" name="name" type="text" maxlength="40" autocomplete="off" placeholder="z. B. Filmabend" required>
         <button class="btn watchlist-button" type="submit">Erstellen</button>
       </div>
     </form>
@@ -29,7 +29,7 @@
       <form class="watchlist-form" data-watchlist-rename>
         <label for="renameWatchlistName">Ausgewählte Watchlist umbenennen</label>
         <div class="watchlist-form-row">
-          <input id="renameWatchlistName" class="form-control" name="name" type="text" maxlength="40" required>
+          <input id="renameWatchlistName" class="form-control" name="name" type="text" maxlength="40" autocomplete="off" required>
           <button class="btn watchlist-button" type="submit">Umbenennen</button>
         </div>
       </form>

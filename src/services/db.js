@@ -57,9 +57,12 @@ async function readLocalDb() {
   try {
     const raw = await fs.readFile(localDbPath, 'utf8');
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed.users === 'object' ? parsed : { users: {} };
+    const users = parsed && typeof parsed.users === 'object' && parsed.users !== null
+      ? Object.assign(Object.create(null), parsed.users)
+      : Object.create(null);
+    return { users };
   } catch (error) {
-    if (error.code === 'ENOENT') return { users: {} };
+    if (error.code === 'ENOENT') return { users: Object.create(null) };
     throw error;
   }
 }
@@ -91,7 +94,7 @@ async function getUserByUsername(username) {
   }
 
   const db = await readLocalDb();
-  return db.users[id] || null;
+  return Object.hasOwn(db.users, id) ? db.users[id] : null;
 }
 
 async function createUser({ username, passwordHash, watchlistState }) {
@@ -120,7 +123,7 @@ async function createUser({ username, passwordHash, watchlistState }) {
 
   return serializeLocalWrite(async () => {
     const db = await readLocalDb();
-    if (db.users[id]) throw createUserExistsError();
+    if (Object.hasOwn(db.users, id)) throw createUserExistsError();
     db.users[id] = doc;
     await writeLocalDb(db);
     return doc;
@@ -148,7 +151,7 @@ async function updateWatchlistState(userId, watchlistState) {
 
   return serializeLocalWrite(async () => {
     const db = await readLocalDb();
-    const user = db.users[id];
+    const user = Object.hasOwn(db.users, id) ? db.users[id] : null;
     if (!user) return null;
     user.watchlistState = watchlistState;
     user.updatedAt = new Date().toISOString();

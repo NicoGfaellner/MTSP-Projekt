@@ -58,7 +58,7 @@ function verifySessionToken(token) {
 }
 
 function parseCookies(header) {
-  const cookies = {};
+  const cookies = Object.create(null);
   if (!header) return cookies;
   for (const part of header.split(';')) {
     const eqIndex = part.indexOf('=');

@@ -1,5 +1,6 @@
 function requestLogger(req, res, next) {
-    console.log(`${req.method} ${req.url}`);
+    const safeUrl = String(req.url || '').replace(/[\r\n]/g, '').slice(0, 200);
+    console.log(`${req.method} ${safeUrl}`);
     next();
 }
 

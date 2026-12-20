@@ -26,7 +26,7 @@ server.use(securityHeaders);
 server.use(express.static(path.join(__dirname, 'public'), {
   maxAge: process.env.NODE_ENV === 'production' ? '1d' : 0
 }));
-server.use(express.urlencoded({ extended: true }));
+server.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 20 }));
 server.use(express.json({ limit: '256kb' }));
 server.use(verifySameOrigin);
 server.use(requestLogger);
@@ -79,7 +79,7 @@ const searchLimiter = createRateLimiter({
 });
 
 server.get('/search', searchLimiter, async (req, res) => {
-  const query = String(req.query.q ?? '').trim();
+  const query = String(req.query.q ?? '').trim().slice(0, 120);
   if (!query) return res.redirect('/');
 
   const apiKey = process.env.TMDB_API_KEY;
@@ -159,6 +159,12 @@ server.use((req, res) => {
 server.use((err, req, res, next) => {
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Ungültiges JSON.' });
+  }
+  if (err?.type === 'entity.too.large') {
+    if (req.path.startsWith('/api/')) {
+      return res.status(413).json({ error: 'Anfrage ist zu groß.' });
+    }
+    return res.status(413).send('Anfrage ist zu groß.');
   }
   console.error('Unbehandelter Serverfehler:', err);
   if (req.path.startsWith('/api/')) {

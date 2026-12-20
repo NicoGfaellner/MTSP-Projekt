@@ -13,6 +13,7 @@ const {
 
 const router = express.Router();
 const usernamePattern = /^[a-zA-Z0-9._-]{3,24}$/;
+const RESERVED_USERNAMES = new Set(['__proto__', 'prototype', 'constructor']);
 
 const loginLimiter = createRateLimiter({
   windowMs: 15 * 60_000,
@@ -60,6 +61,12 @@ router.post('/login', noStore, loginLimiter, loginUserLimiter, async (req, res) 
       username
     });
   }
+  if (username.length > 64 || password.length > 100) {
+    return res.status(401).render('pages/login', {
+      error: 'Benutzername oder Passwort ist falsch.',
+      username: username.slice(0, 64)
+    });
+  }
 
   try {
     const user = await db.getUserByUsername(username);
@@ -97,6 +104,9 @@ router.post('/register', noStore, registerLimiter, async (req, res) => {
   if (!usernamePattern.test(username)) {
     return fail(400, 'Benutzername muss 3–24 Zeichen lang sein (Buchstaben, Zahlen, ., _, -).');
   }
+  if (RESERVED_USERNAMES.has(username.toLocaleLowerCase())) {
+    return fail(400, 'Dieser Benutzername ist nicht erlaubt.');
+  }
   if (password.length < 8 || password.length > 100) {
     return fail(400, 'Das Passwort muss zwischen 8 und 100 Zeichen lang sein.');
   }
@@ -121,7 +131,7 @@ router.post('/register', noStore, registerLimiter, async (req, res) => {
   }
 });
 
-router.post('/logout', (req, res) => {
+router.post('/logout', noStore, (req, res) => {
   clearSessionCookie(res, req);
   res.redirect('/');
 });

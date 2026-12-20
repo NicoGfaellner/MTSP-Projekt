@@ -61,7 +61,7 @@
     if (!/^[1-9]\d*$/.test(id) || !title) return null;
 
     const rawYear = String(item.year ?? '');
-    const posterPath = typeof item.posterPath === 'string' && /^\/[A-Za-z0-9._/-]+$/.test(item.posterPath)
+    const posterPath = typeof item.posterPath === 'string' && /^\/[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp)$/i.test(item.posterPath)
       ? item.posterPath
       : '';
     return { id, type: item.type, title, year: /^\d{4}$/.test(rawYear) ? rawYear : '', posterPath };
