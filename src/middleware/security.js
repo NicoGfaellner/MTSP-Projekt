@@ -18,6 +18,9 @@ function securityHeaders(req, res, next) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   res.setHeader('Content-Security-Policy', CSP_DIRECTIVES);
 
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
@@ -51,4 +54,11 @@ function noStore(req, res, next) {
   next();
 }
 
-module.exports = { securityHeaders, verifySameOrigin, noStore };
+function requireJson(req, res, next) {
+  if (!req.is('application/json')) {
+    return res.status(415).json({ error: 'Content-Type muss application/json sein.' });
+  }
+  next();
+}
+
+module.exports = { securityHeaders, verifySameOrigin, noStore, requireJson };

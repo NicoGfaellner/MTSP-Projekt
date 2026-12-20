@@ -62,8 +62,8 @@ server.use(authRouter);
 server.use(watchlistApiRouter);
 
 server.get('/test-api', (req, res) => {
-  if (!process.env.TMDB_API_KEY) return res.status(500).send('TMDB_API_KEY fehlt.');
-  res.send('API-Key geladen');
+  if (!process.env.TMDB_API_KEY) return res.status(500).send('Service nicht bereit.');
+  res.send('OK');
 });
 
 server.get(['/', '/index'], renderHome);
@@ -72,7 +72,13 @@ for (const page of ['watchlist', 'verzeichnis', 'about', 'contact', 'privacy_pol
   server.get(`/${page}`, (req, res) => res.render(`pages/${page}`));
 }
 
-server.get('/search', async (req, res) => {
+const searchLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 30,
+  onLimit: (req, res) => res.status(429).send('Zu viele Suchanfragen. Bitte kurz warten.')
+});
+
+server.get('/search', searchLimiter, async (req, res) => {
   const query = String(req.query.q ?? '').trim();
   if (!query) return res.redirect('/');
 
@@ -142,6 +148,24 @@ server.post('/help', helpLimiter, (req, res) => res.render('pages/help', { submi
 if (process.env.NODE_ENV === 'production' && !hasExplicitSessionSecret) {
   console.warn('WARNUNG: SESSION_SECRET ist nicht explizit gesetzt.');
 }
+
+server.use((req, res) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ error: 'Nicht gefunden.' });
+  }
+  return res.status(404).send('Seite nicht gefunden.');
+});
+
+server.use((err, req, res, next) => {
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Ungültiges JSON.' });
+  }
+  console.error('Unbehandelter Serverfehler:', err);
+  if (req.path.startsWith('/api/')) {
+    return res.status(500).json({ error: 'Interner Serverfehler.' });
+  }
+  return res.status(500).send('Interner Serverfehler.');
+});
 
 const port = process.env.PORT || 3000;
 server.listen(port, () => {

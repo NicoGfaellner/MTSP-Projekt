@@ -1,6 +1,6 @@
 const MAX_TRACKED_IPS = 10_000;
 
-function createRateLimiter({ windowMs, max, onLimit }) {
+function createRateLimiter({ windowMs, max, onLimit, keyGenerator = req => req.ip || 'unknown' }) {
   const hits = new Map();
 
   const cleanup = setInterval(() => {
@@ -13,7 +13,7 @@ function createRateLimiter({ windowMs, max, onLimit }) {
 
   return function rateLimiter(req, res, next) {
     const now = Date.now();
-    const key = req.ip || 'unknown';
+    const key = String(keyGenerator(req) || 'unknown');
     let entry = hits.get(key);
 
     if (!entry || now >= entry.resetAt) {

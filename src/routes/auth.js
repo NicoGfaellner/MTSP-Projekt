@@ -23,6 +23,19 @@ const loginLimiter = createRateLimiter({
   })
 });
 
+const loginUserLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 10,
+  keyGenerator: req => {
+    const name = String(req.body?.username ?? '').trim().toLocaleLowerCase();
+    return name ? `user:${name}` : `ip:${req.ip || 'unknown'}`;
+  },
+  onLimit: (req, res) => res.status(429).render('pages/login', {
+    error: 'Zu viele Anmeldeversuche für dieses Konto. Bitte warte ein paar Minuten.',
+    username: String(req.body?.username ?? '').trim()
+  })
+});
+
 const registerLimiter = createRateLimiter({
   windowMs: 60 * 60_000,
   max: 5,
@@ -37,7 +50,7 @@ router.get('/login', noStore, (req, res) => {
   res.render('pages/login', { error: null, username: '' });
 });
 
-router.post('/login', noStore, loginLimiter, async (req, res) => {
+router.post('/login', noStore, loginLimiter, loginUserLimiter, async (req, res) => {
   const username = String(req.body?.username ?? '').trim();
   const password = String(req.body?.password ?? '');
 

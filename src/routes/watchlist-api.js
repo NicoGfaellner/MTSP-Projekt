@@ -2,7 +2,7 @@ const express = require('express');
 const db = require('../services/db');
 const { clearSessionCookie } = require('../services/auth');
 const { normalizeState } = require('../services/watchlist-schema');
-const { noStore } = require('../middleware/security');
+const { noStore, requireJson } = require('../middleware/security');
 const { createRateLimiter } = require('../middleware/rate-limit');
 
 const router = express.Router();
@@ -34,7 +34,7 @@ router.get('/api/watchlist', async (req, res) => {
   }
 });
 
-router.put('/api/watchlist', async (req, res) => {
+router.put('/api/watchlist', requireJson, async (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Nicht angemeldet.' });
 
   try {
